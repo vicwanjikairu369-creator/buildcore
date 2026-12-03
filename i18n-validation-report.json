@@ -1,0 +1,94 @@
+{
+  "generatedAt": "2026-12-03T07:01:34.777Z",
+  "locales": {
+    "en": {
+      "coverage": 100,
+      "sourceKeys": 119,
+      "presentKeys": 119,
+      "missing": [],
+      "extra": [],
+      "empty": [],
+      "untranslatedFallbackMatches": [],
+      "placeholderIssues": []
+    },
+    "sw": {
+      "coverage": 97,
+      "sourceKeys": 119,
+      "presentKeys": 119,
+      "missing": [],
+      "extra": [],
+      "empty": [],
+      "untranslatedFallbackMatches": [
+        "supply.title",
+        "academy.title",
+        "engiconnect.title"
+      ],
+      "placeholderIssues": []
+    },
+    "fr": {
+      "coverage": 91,
+      "sourceKeys": 119,
+      "presentKeys": 119,
+      "missing": [],
+      "extra": [],
+      "empty": [],
+      "untranslatedFallbackMatches": [
+        "common.services",
+        "common.notifications",
+        "footer.contact",
+        "notifications.title",
+        "professional.portfolio",
+        "supply.title",
+        "academy.title",
+        "engiconnect.title",
+        "projects.documents",
+        "messaging.title",
+        "ai.title"
+      ],
+      "placeholderIssues": []
+    },
+    "ar": {
+      "coverage": 99,
+      "sourceKeys": 119,
+      "presentKeys": 119,
+      "missing": [],
+      "extra": [],
+      "empty": [],
+      "untranslatedFallbackMatches": [
+        "engiconnect.title"
+      ],
+      "placeholderIssues": []
+    },
+    "pt": {
+      "coverage": 97,
+      "sourceKeys": 119,
+      "presentKeys": 119,
+      "missing": [],
+      "extra": [],
+      "empty": [],
+      "untranslatedFallbackMatches": [
+        "supply.title",
+        "academy.title",
+        "engiconnect.title",
+        "ai.title"
+      ],
+      "placeholderIssues": []
+    },
+    "es": {
+      "coverage": 97,
+      "sourceKeys": 119,
+      "presentKeys": 119,
+      "missing": [],
+      "extra": [],
+      "empty": [],
+      "untranslatedFallbackMatches": [
+        "supply.title",
+        "academy.title",
+        "engiconnect.title",
+        "ai.title"
+      ],
+      "placeholderIssues": []
+    }
+  },
+  "invalidJson": []
+}
