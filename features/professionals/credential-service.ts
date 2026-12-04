@@ -603,6 +603,7 @@ export async function reviewCredential(
     .update({
       verification_status: newStatus,
       verified_at: newStatus === "verified" ? new Date().toISOString() : null,
+      verified_by: newStatus === "verified" ? reviewerId : null,
       updated_at: new Date().toISOString(),
     })
     .eq("id", validation.data.credentialId);

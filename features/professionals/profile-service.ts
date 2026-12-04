@@ -139,7 +139,7 @@ export async function createProfessionalProfile(
     insertChildRecords(supabase, "professional_credentials", userId, validation.data.credentials),
     insertChildRecords(supabase, "professional_experience", userId, validation.data.experience),
     insertChildRecords(supabase, "professional_education", userId, validation.data.education),
-    insertChildRecords(supabase, "professional_portfolio", userId, validation.data.portfolio),
+    insertChildRecords(supabase, "professional_portfolios", userId, validation.data.portfolio),
   ]);
 
   // 6. Return the profile
@@ -192,7 +192,7 @@ export async function getProfessionalProfileById(
       credentials:professional_credentials(*),
       experience:professional_experience(*),
       education:professional_education(*),
-      portfolio:professional_portfolio(*)
+      portfolio:professional_portfolios(*)
     `)
     .eq("user_id", userId)
     .maybeSingle();
