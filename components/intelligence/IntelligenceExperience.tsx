@@ -78,6 +78,9 @@ function formatRequestError(body: ApiFailure, status: number): string {
   if (code === "not-configured") {
     return "AI is not connected yet. Groq and a Meta Llama model must be configured by the site operator.";
   }
+  if (code === "model-not-found") {
+    return "GROQ_MODEL is not available to this Groq account. Choose an available Meta Llama model listed by Groq and update the server environment.";
+  }
   if (code === "invalid-configuration") {
     return "The Groq provider settings are incomplete or invalid. Please try again later.";
   }

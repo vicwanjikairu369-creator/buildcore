@@ -9,7 +9,7 @@ import {
   requestLlamaCompletion,
 } from "./provider";
 import { createIntelligenceProvider, getProviderSetupStatus as getFactoryStatus } from "./provider-factory";
-import { getGroqProviderConfig } from "./providers/groq-provider";
+import { discoverGroqModels, getGroqProviderConfig } from "./providers/groq-provider";
 import { checkIntelligenceRateLimit, resetIntelligenceRateLimits } from "./rate-limit";
 import {
   intelligenceRequestSchema,
@@ -177,6 +177,64 @@ describe("Llama provider adapter", () => {
     expect(getGroqProviderConfig({ GROQ_API_KEY: "secret", GROQ_MODEL: "meta-llama/test" })).toEqual({
       apiKey: "secret",
       model: "meta-llama/test",
+    });
+  });
+
+  it("discovers available Groq models without exposing configuration", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({
+        data: [
+          { id: "meta-llama/llama-prompt-guard-2-22m" },
+          { id: "openai/gpt-oss-20b" },
+        ],
+      }), { status: 200, headers: { "Content-Type": "application/json" } })
+    );
+
+    const result = await discoverGroqModels(
+      { GROQ_API_KEY: "secret", GROQ_MODEL: "meta-llama/llama-prompt-guard-2-22m" },
+      { fetchImpl }
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.configuredModelAccessible).toBe(true);
+      expect(result.llamaModelIds).toEqual(["meta-llama/llama-prompt-guard-2-22m"]);
+      expect(JSON.stringify(result)).not.toContain("secret");
+    }
+  });
+
+  it("reports an unavailable configured Meta Llama model without substituting one", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({
+        data: [{ id: "meta-llama/llama-prompt-guard-2-22m" }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } })
+    );
+
+    const result = await discoverGroqModels(
+      { GROQ_API_KEY: "secret", GROQ_MODEL: "meta-llama/llama-retired" },
+      { fetchImpl }
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.configuredModelAccessible).toBe(false);
+    }
+  });
+
+  it("normalizes model-not-found 404 responses", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ error: { code: "model_not_found", message: "model unavailable" } }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    await expect(
+      requestLlamaCompletion([{ role: "user", content: "Hi" }], {
+        env: providerEnv,
+        fetchImpl,
+      })
+    ).rejects.toMatchObject({
+      code: "model-not-found",
+      message: expect.stringContaining("GROQ_MODEL"),
     });
   });
 

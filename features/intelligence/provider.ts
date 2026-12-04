@@ -8,7 +8,7 @@ export type LlamaProviderConfig = {
 };
 
 export { getProviderSetupStatus } from "./provider-factory";
-export { extractCompletionText as extractCompletionContent } from "./providers/groq-provider";
+export { extractCompletionText as extractCompletionContent, discoverGroqModels } from "./providers/groq-provider";
 
 export function getLlamaProviderConfig(
   env: Record<string, string | undefined> = process.env

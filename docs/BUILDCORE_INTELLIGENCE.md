@@ -23,7 +23,13 @@ GROQ_API_KEY=
 GROQ_MODEL=
 ```
 
-`GROQ_MODEL` must be a currently available Meta Llama model for the configured Groq account. Groq model availability can change. The application does not silently replace unavailable or retired models.
+`GROQ_MODEL` must be a currently available Meta Llama chat model for the configured Groq account. Groq model availability can change. The application does not silently replace unavailable or retired models.
+
+## Model availability diagnostic
+
+Authenticated operators can call `GET /api/intelligence/models`. The response reports the configured model's accessibility and available Meta Llama model IDs. It does not return the API key or Groq authentication payload.
+
+A `model_not_found` response is normalized to a configuration error explaining that `GROQ_MODEL` must be updated with an available Meta Llama model.
 
 Groq requests use:
 

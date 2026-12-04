@@ -29,6 +29,7 @@ export type AIProviderErrorCode =
   | "timeout"
   | "cancelled"
   | "rate-limited"
+  | "model-not-found"
   | "upstream-error"
   | "invalid-response";
 

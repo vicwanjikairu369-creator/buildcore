@@ -7,6 +7,20 @@ import type {
 import { AIProviderError } from "../provider-interface";
 
 export const GROQ_CHAT_COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions";
+export const GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models";
+
+export type GroqModelDiscovery =
+  | {
+      readonly ok: true;
+      readonly modelIds: readonly string[];
+      readonly llamaModelIds: readonly string[];
+      readonly configuredModel: string;
+      readonly configuredModelAccessible: boolean;
+    }
+  | {
+      readonly ok: false;
+      readonly code: "not-configured" | "invalid-configuration" | "authentication-failed" | "upstream-error";
+    };
 
 export interface GroqProviderConfig {
   readonly apiKey: string;
@@ -21,6 +35,61 @@ export function getGroqProviderConfig(
   if (!apiKey || !model) return null;
   if (!/llama/i.test(model)) return null;
   return { apiKey, model };
+}
+
+export async function discoverGroqModels(
+  env: Record<string, string | undefined> = process.env,
+  options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {}
+): Promise<GroqModelDiscovery> {
+  const config = getGroqProviderConfig(env);
+  if (!config) {
+    const status = getGroqProviderSetupStatus(env);
+    return {
+      ok: false,
+      code: status === "not-configured" ? "not-configured" : "invalid-configuration",
+    };
+  }
+
+  let response: Response;
+  try {
+    const timeoutSignal = AbortSignal.timeout(15000);
+    const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
+    response = await (options.fetchImpl ?? fetch)(GROQ_MODELS_URL, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${config.apiKey}` },
+      signal,
+    });
+  } catch {
+    return { ok: false, code: "upstream-error" };
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    return { ok: false, code: "authentication-failed" };
+  }
+  if (!response.ok) return { ok: false, code: "upstream-error" };
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    return { ok: false, code: "upstream-error" };
+  }
+
+  const data = payload && typeof payload === "object" ? (payload as { data?: unknown }).data : undefined;
+  if (!Array.isArray(data)) return { ok: false, code: "upstream-error" };
+  const modelIds = data
+    .map((row) => row && typeof row === "object" ? (row as { id?: unknown }).id : undefined)
+    .filter((id): id is string => typeof id === "string" && id.length > 0)
+    .sort();
+  const llamaModelIds = modelIds.filter((id) => /llama/i.test(id)).sort();
+
+  return {
+    ok: true,
+    modelIds,
+    llamaModelIds,
+    configuredModel: config.model,
+    configuredModelAccessible: modelIds.includes(config.model),
+  };
 }
 
 export function getGroqProviderSetupStatus(
@@ -162,6 +231,20 @@ async function normalizedHttpError(response: Response): Promise<AIProviderError>
   }
   if (response.status === 401 || response.status === 403) {
     return new AIProviderError("invalid-configuration", "The Groq provider rejected the server configuration.", "groq");
+  }
+  if (response.status === 404) {
+    let body: unknown = null;
+    try {
+      body = await response.clone().json();
+    } catch {}
+    const text = JSON.stringify(body).toLowerCase();
+    if (text.includes("model") && text.includes("not_found")) {
+      return new AIProviderError(
+        "model-not-found",
+        "GROQ_MODEL is not available to this account. Update GROQ_MODEL in the server environment with a Meta Llama model listed by Groq.",
+        "groq"
+      );
+    }
   }
   return new AIProviderError("upstream-error", "The Groq provider could not complete this request.", "groq");
 }

@@ -213,7 +213,7 @@ export async function POST(request: NextRequest) {
     if (!(error instanceof AIProviderError)) throw error;
 
     const status =
-      error.code === "not-configured" || error.code === "invalid-configuration" || error.code === "upstream-error"
+      error.code === "not-configured" || error.code === "invalid-configuration" || error.code === "model-not-found" || error.code === "upstream-error"
         ? 503
         : error.code === "cancelled"
           ? 499
