@@ -140,10 +140,15 @@ export default async function DashboardPage({
           <section className="rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
             <h2 className="text-lg font-semibold">Projects</h2>
             <p className="mt-2 text-sm leading-relaxed text-grey-medium">
-              Customer project records are not currently included in the prepared
-              migrations. This area will remain empty until project infrastructure
-              is added and verified.
+              Create and manage construction or consultancy project workspaces.
+              Data appears only after the ProjectOS migration is applied and verified.
             </p>
+            <Link
+              href="/projects"
+              className="mt-4 inline-block text-sm font-medium text-blue hover:underline"
+            >
+              Open ProjectOS
+            </Link>
           </section>
         </div>
 

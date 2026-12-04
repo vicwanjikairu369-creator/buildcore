@@ -8,6 +8,9 @@ import {
   LlamaProviderError,
   requestLlamaCompletion,
 } from "./provider";
+import { createIntelligenceProvider, getProviderSetupStatus as getFactoryStatus } from "./provider-factory";
+import { getGroqProviderConfig } from "./providers/groq-provider";
+import { checkIntelligenceRateLimit, resetIntelligenceRateLimits } from "./rate-limit";
 import {
   intelligenceRequestSchema,
   validateAssistantOutput,
@@ -15,9 +18,9 @@ import {
 import { buildSystemPrompt } from "./prompts";
 
 const providerEnv = {
-  BUILDCORE_LLM_CHAT_COMPLETIONS_URL: "https://llama.example.test/v1/chat/completions",
-  BUILDCORE_LLM_MODEL: "meta-llama/llama-verified-model",
-  BUILDCORE_LLM_API_KEY: "test-key-not-a-real-credential",
+  AI_PROVIDER: "groq",
+  GROQ_MODEL: "meta-llama/llama-verified-model",
+  GROQ_API_KEY: "test-key-not-a-real-credential",
 };
 
 afterEach(() => {
@@ -107,7 +110,7 @@ describe("Intelligence request and output validation", () => {
 describe("Llama provider adapter", () => {
   it("reports not configured and rejects a non-Llama model without a request", () => {
     expect(getProviderSetupStatus({})).toBe("not-configured");
-    expect(getLlamaProviderConfig({ ...providerEnv, BUILDCORE_LLM_MODEL: "other-model" })).toBeNull();
+    expect(getLlamaProviderConfig({ ...providerEnv, GROQ_MODEL: "other-model" })).toBeNull();
   });
 
   it("returns an explicit setup error when a provider has not been configured", async () => {
@@ -129,7 +132,7 @@ describe("Llama provider adapter", () => {
     );
     expect(text).toBe("A helpful answer.");
     expect(fetchImpl).toHaveBeenCalledWith(
-      providerEnv.BUILDCORE_LLM_CHAT_COMPLETIONS_URL,
+      "https://api.groq.com/openai/v1/chat/completions",
       expect.objectContaining({
         method: "POST",
         headers: expect.objectContaining({
@@ -148,7 +151,7 @@ describe("Llama provider adapter", () => {
       })
     ).rejects.toMatchObject({
       code: "upstream-error",
-      message: "The Llama provider could not be reached. Please try again.",
+      message: "The Groq provider could not be reached.",
     });
 
     const malformedFetch = vi.fn<typeof fetch>().mockResolvedValue(
@@ -161,5 +164,50 @@ describe("Llama provider adapter", () => {
       })
     ).rejects.toBeInstanceOf(LlamaProviderError);
     expect(extractCompletionContent({ choices: [] })).toBeNull();
+  });
+
+  it("creates only the implemented Groq provider and rejects unsupported providers", () => {
+    expect(createIntelligenceProvider(providerEnv)?.id).toBe("groq");
+    expect(createIntelligenceProvider({ AI_PROVIDER: "unsupported", GROQ_API_KEY: "key", GROQ_MODEL: "meta-llama/test" })).toBeNull();
+    expect(getFactoryStatus({ AI_PROVIDER: "unsupported" })).toBe("invalid");
+  });
+
+  it("requires both a Groq key and model and never exposes the key", () => {
+    expect(getGroqProviderConfig({})).toBeNull();
+    expect(getGroqProviderConfig({ GROQ_API_KEY: "secret", GROQ_MODEL: "meta-llama/test" })).toEqual({
+      apiKey: "secret",
+      model: "meta-llama/test",
+    });
+  });
+
+  it("streams Groq SSE deltas into normalized chunks", async () => {
+    const streamBody = [
+      "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}",
+      "",
+      "data: {\"choices\":[{\"delta\":{\"content\":\" world\"}}]}",
+      "",
+      "data: [DONE]",
+      "",
+    ].join("\n");
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(streamBody, { status: 200, headers: { "Content-Type": "text/event-stream" } })
+    );
+    const provider = createIntelligenceProvider(providerEnv);
+    expect(provider).not.toBeNull();
+    const chunks = [] as string[];
+    for await (const chunk of provider!.stream([{ role: "user", content: "Hi" }], { env: providerEnv, fetchImpl })) {
+      chunks.push(chunk.text);
+    }
+    expect(chunks.join("")).toBe("Hello world");
+  });
+
+  it("rate limits abuse in the process without persisting conversations", () => {
+    resetIntelligenceRateLimits();
+    const first = checkIntelligenceRateLimit("test-ip", { limit: 2, windowMs: 1000, now: () => 1000 });
+    const second = checkIntelligenceRateLimit("test-ip", { limit: 2, windowMs: 1000, now: () => 1001 });
+    const third = checkIntelligenceRateLimit("test-ip", { limit: 2, windowMs: 1000, now: () => 1002 });
+    expect(first.allowed).toBe(true);
+    expect(second.allowed).toBe(true);
+    expect(third.allowed).toBe(false);
   });
 });

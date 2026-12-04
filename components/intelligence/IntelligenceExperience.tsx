@@ -76,10 +76,10 @@ function toApiMessages(messages: readonly ChatMessage[]): IntelligenceMessage[] 
 function formatRequestError(body: ApiFailure, status: number): string {
   const code = body.error?.code;
   if (code === "not-configured") {
-    return "AI is not connected yet. A supported Meta Llama provider must be configured by the site operator.";
+    return "AI is not connected yet. Groq and a Meta Llama model must be configured by the site operator.";
   }
   if (code === "invalid-configuration") {
-    return "The Llama provider settings are incomplete or invalid. Please try again later.";
+    return "The Groq provider settings are incomplete or invalid. Please try again later.";
   }
   if (code === "timeout") return "The provider took too long to respond. Please retry.";
   if (code === "invalid_response") {
@@ -108,6 +108,7 @@ export function IntelligenceExperience({
   const [copyNotice, setCopyNotice] = useState<string | null>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const conversation = conversationRef.current;
@@ -127,36 +128,71 @@ export function IntelligenceExperience({
     setConfirmedDraftId(null);
     setCopyNotice(null);
 
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const assistantId = makeMessageId();
+    setMessages([...newMessages, { id: assistantId, role: "assistant", content: "", mode: payload.mode }]);
+
     try {
       const response = await fetch("/api/intelligence", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload, locale }),
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: JSON.stringify({ ...payload, locale, stream: true }),
+        signal: controller.signal,
       });
-      const result: unknown = await response.json().catch(() => null);
-      if (!response.ok || !result || typeof result !== "object" || !("ok" in result) || result.ok !== true) {
-        const failure =
-          result && typeof result === "object"
-            ? (result as ApiFailure)
-            : { ok: false as const };
+
+      if (!response.ok) {
+        const result: unknown = await response.json().catch(() => null);
+        const failure = result && typeof result === "object" ? (result as ApiFailure) : { ok: false as const };
         throw new Error(formatRequestError(failure, response.status));
       }
+      if (!response.body) throw new Error("The provider returned an empty answer. Please retry.");
 
-      const text = (result as { text?: unknown }).text;
-      if (typeof text !== "string" || !text.trim()) {
-        throw new Error("The provider returned an empty answer. Please retry.");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let streamedText = "";
+      let streamError: string | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split("\n\n");
+        buffer = events.pop() ?? "";
+
+        for (const event of events) {
+          const line = event.split("\n").find((item) => item.startsWith("data:"));
+          if (!line) continue;
+          let payloadData: unknown;
+          try {
+            payloadData = JSON.parse(line.slice(5).trim());
+          } catch {
+            continue;
+          }
+          if (!payloadData || typeof payloadData !== "object") continue;
+          const eventData = payloadData as { type?: string; text?: string; code?: string; message?: string };
+          if (eventData.type === "delta" && typeof eventData.text === "string") {
+            streamedText += eventData.text;
+            setMessages((current) => current.map((message) =>
+              message.id === assistantId ? { ...message, content: streamedText } : message
+            ));
+          } else if (eventData.type === "error") {
+            streamError = eventData.message ?? "The provider returned an empty answer. Please retry.";
+          }
+        }
       }
-      setMessages([
-        ...newMessages,
-        {
-          id: makeMessageId(),
-          role: "assistant",
-          content: text,
-          mode: payload.mode,
-        },
-      ]);
+
+      if (streamError) throw new Error(streamError);
+      if (!streamedText.trim()) throw new Error("The provider returned an empty answer. Please retry.");
       setRetryPayload(null);
     } catch (requestError) {
+      if (controller.signal.aborted) {
+        setMessages(newMessages);
+        return;
+      }
       setError(
         requestError instanceof Error
           ? requestError.message
@@ -190,6 +226,8 @@ export function IntelligenceExperience({
   }
 
   function clearConversation() {
+    abortRef.current?.abort();
+    abortRef.current = null;
     setMessages([]);
     setError(null);
     setRetryPayload(null);
@@ -231,12 +269,12 @@ export function IntelligenceExperience({
           <div>
             <p className="font-semibold text-black">
               {providerSetupStatus === "not-configured"
-                ? "Llama is not connected yet"
-                : "Llama provider setup needs attention"}
+                ? "Groq is not connected yet"
+                : "Groq provider setup needs attention"}
             </p>
             <p className="mt-1 text-[14px] leading-5 text-grey-medium">
               {providerSetupStatus === "not-configured"
-                ? "You can explore the experience, but AI replies are unavailable until the site operator configures a supported Meta Llama provider."
+                ? "You can explore the experience, but AI replies are unavailable until the site operator configures Groq and an available Meta Llama model."
                 : "The server-side provider configuration is incomplete. No request will be sent until it is corrected."}
             </p>
           </div>

@@ -24,6 +24,7 @@ export const intelligenceRequestSchema = z
     mode: z.enum(INTELLIGENCE_MODES),
     messages: z.array(messageSchema).min(1).max(14),
     locale: z.enum(locales).optional(),
+    stream: z.boolean().optional().default(false),
   })
   .strict()
   .superRefine(({ messages }, context) => {
