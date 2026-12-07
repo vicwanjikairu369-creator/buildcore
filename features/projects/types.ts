@@ -58,6 +58,20 @@ export interface ProjectActivityEvent {
   readonly createdAt: string;
 }
 
+export type ProjectInvitationStatus = "pending" | "accepted" | "declined" | "cancelled" | "expired";
+
+export interface ProjectInvitation {
+  readonly id: string;
+  readonly projectId: string;
+  readonly invitedUserId: string;
+  readonly invitedBy: string;
+  readonly projectRole: string;
+  readonly status: ProjectInvitationStatus;
+  readonly expiresAt: string;
+  readonly respondedAt?: string;
+  readonly createdAt: string;
+}
+
 export interface CreateProjectInput {
   readonly title: string;
   readonly referenceNumber?: string;

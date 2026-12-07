@@ -73,6 +73,32 @@ export function validateCreateProject(input: unknown): ProjectValidationResult<C
   return parse(schema, input) as ProjectValidationResult<CreateProjectInput>;
 }
 
+export interface CreateProjectInvitationInput {
+  readonly invitedUserId: string;
+  readonly projectRole: "project-manager" | "architect" | "engineer" | "contractor" | "consultant" | "site-supervisor" | "procurement-officer" | "finance-viewer" | "client" | "collaborator";
+}
+
+export interface UpdateProjectMemberInput {
+  readonly projectRole?: "project-manager" | "architect" | "engineer" | "contractor" | "consultant" | "site-supervisor" | "procurement-officer" | "finance-viewer" | "client" | "collaborator";
+  readonly status?: "invited" | "active" | "inactive" | "removed";
+}
+
+export function validateCreateProjectInvitation(input: unknown): ProjectValidationResult<CreateProjectInvitationInput> {
+  const schema = z.object({
+    invitedUserId: z.string().uuid("A valid invited user ID is required."),
+    projectRole: z.enum(["project-manager", "architect", "engineer", "contractor", "consultant", "site-supervisor", "procurement-officer", "finance-viewer", "client", "collaborator"]),
+  }).strict();
+  return parse(schema, input) as ProjectValidationResult<CreateProjectInvitationInput>;
+}
+
+export function validateUpdateProjectMember(input: unknown): ProjectValidationResult<UpdateProjectMemberInput> {
+  const schema = z.object({
+    projectRole: z.enum(["project-manager", "architect", "engineer", "contractor", "consultant", "site-supervisor", "procurement-officer", "finance-viewer", "client", "collaborator"]).optional(),
+    status: z.enum(["invited", "active", "inactive", "removed"]).optional(),
+  }).strict().refine((value) => value.projectRole !== undefined || value.status !== undefined, "Provide a role or member status.");
+  return parse(schema, input) as ProjectValidationResult<UpdateProjectMemberInput>;
+}
+
 export function validateUpdateProject(input: unknown): ProjectValidationResult<UpdateProjectInput> {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     return invalidObject();

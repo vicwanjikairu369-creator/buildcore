@@ -1,7 +1,7 @@
 import { createServerClient } from "@/lib/supabase/server";
 import type { DatabaseRow } from "@/lib/supabase/row";
-import { validateCreateProject, validateUpdateProject } from "./validation";
-import type { CreateProjectInput, Project, ProjectActivityEvent, ProjectMember, UpdateProjectInput } from "./types";
+import { validateCreateProject, validateCreateProjectInvitation, validateUpdateProject, validateUpdateProjectMember } from "./validation";
+import type { CreateProjectInput, Project, ProjectActivityEvent, ProjectInvitation, ProjectMember, UpdateProjectInput } from "./types";
 
 export type ProjectServiceErrorCode =
   | "unauthenticated"
@@ -204,6 +204,113 @@ export async function listProjectMembers(projectId: string): Promise<ProjectServ
   })) };
 }
 
+export async function createProjectInvitation(projectId: string, input: unknown): Promise<ProjectServiceResult<ProjectInvitation>> {
+  if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const validation = validateCreateProjectInvitation(input);
+  if (!validation.ok) return error("invalid-data", "Please correct the invitation details.", validation.issues);
+  const { invitedUserId, projectRole } = validation.data;
+
+  const { data: project, error: projectError } = await supabase.from("projects").select("owner_id").eq("id", projectId).maybeSingle();
+  if (projectError) return error("database-error", "Could not verify the project.");
+  if (!project) return error("not-found", "Project not found or not accessible.");
+  if (String(project.owner_id) !== userId) return error("forbidden", "Only the project owner or administrator can invite members.");
+
+  const { data: profile } = await supabase.from("profiles").select("id").eq("id", invitedUserId).maybeSingle();
+  if (!profile) return error("invalid-data", "The invited account must have a BuildCore profile.");
+
+  const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+  const { data: invitation, error: inviteError } = await supabase.from("project_invitations").insert({
+    project_id: projectId,
+    invited_user_id: invitedUserId,
+    invited_by: userId,
+    project_role: projectRole,
+    expires_at: expiresAt,
+  }).select("*").single();
+  if (inviteError || !invitation) return error("database-error", "Could not create the project invitation.");
+
+  await supabase.from("project_activity_events").insert({
+    project_id: projectId,
+    actor_id: userId,
+    event_type: "member-invited",
+    message: "Project invitation created",
+    metadata: { invitationId: invitation.id, invitedUserId, projectRole },
+  });
+  return { ok: true, data: mapInvitation(invitation as DatabaseRow) };
+}
+
+export async function listProjectInvitations(projectId: string): Promise<ProjectServiceResult<readonly ProjectInvitation[]>> {
+  if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const { data, error: queryError } = await supabase
+    .from("project_invitations").select("*").eq("project_id", projectId).order("created_at", { ascending: false });
+  if (queryError) return error("database-error", "Could not load project invitations.");
+  return { ok: true, data: (data ?? []).map((row) => mapInvitation(row as DatabaseRow)) };
+}
+
+export async function respondToProjectInvitation(invitationId: string, status: "accepted" | "declined" | "cancelled"): Promise<ProjectServiceResult<ProjectInvitation>> {
+  if (!isUuid(invitationId)) return error("invalid-data", "Invalid invitation ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+
+  const { data: invitation, error: fetchError } = await supabase
+    .from("project_invitations").select("*").eq("id", invitationId).maybeSingle();
+  if (fetchError) return error("database-error", "Could not verify the invitation.");
+  if (!invitation) return error("not-found", "Invitation not found or not accessible.");
+  if (invitation.status !== "pending") return error("illegal-transition", "This invitation has already been resolved.");
+  if (new Date(String(invitation.expires_at)).getTime() <= Date.now()) return error("illegal-transition", "This invitation has expired.");
+
+  if (status === "accepted") {
+    const { data: accepted, error: rpcError } = await supabase.rpc("projectos_accept_invitation", { p_invitation_id: invitationId });
+    if (rpcError || !accepted) return error("database-error", "Could not accept the invitation.");
+    const { data: updated } = await supabase.from("project_invitations").select("*").eq("id", invitationId).single();
+    return updated ? { ok: true, data: mapInvitation(updated as DatabaseRow) } : error("database-error", "Invitation was accepted but could not be reloaded.");
+  }
+
+  const { data: project } = await supabase.from("projects").select("owner_id").eq("id", invitation.project_id).maybeSingle();
+  const isOwner = project && String(project.owner_id) === userId;
+  if (status === "cancelled" && !isOwner) return error("forbidden", "Only the project owner can cancel an invitation.");
+  if (status === "declined" && String(invitation.invited_user_id) !== userId) return error("forbidden", "Only the invited user can decline this invitation.");
+
+  const { data: updated, error: updateError } = await supabase
+    .from("project_invitations").update({ status, responded_at: new Date().toISOString() }).eq("id", invitationId).select("*").single();
+  if (updateError || !updated) return error("database-error", "Could not update the invitation.");
+  return { ok: true, data: mapInvitation(updated as DatabaseRow) };
+}
+
+export async function updateProjectMember(projectId: string, memberId: string, input: unknown): Promise<ProjectServiceResult<ProjectMember>> {
+  if (!isUuid(projectId) || !isUuid(memberId)) return error("invalid-data", "Invalid project or member ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const validation = validateUpdateProjectMember(input);
+  if (!validation.ok) return error("invalid-data", "Please correct the member details.", validation.issues);
+  const role = validation.data.projectRole;
+  const status = validation.data.status;
+
+  const updates: Record<string, unknown> = {};
+  if (role !== undefined) updates.project_role = role;
+  if (status !== undefined) updates.status = status;
+  const { data: member, error: updateError } = await supabase
+    .from("project_members").update(updates).eq("id", memberId).eq("project_id", projectId).select("*").maybeSingle();
+  if (updateError) return error("database-error", "Could not update the project member.");
+  if (!member) return error("not-found", "Member not found or not accessible.");
+  return { ok: true, data: {
+    id: String(member.id), projectId: String(member.project_id), userId: String(member.user_id),
+    projectRole: String(member.project_role), status: member.status as ProjectMember["status"],
+  } };
+}
+
+export async function removeProjectMember(projectId: string, memberId: string): Promise<ProjectServiceResult<null>> {
+  if (!isUuid(projectId) || !isUuid(memberId)) return error("invalid-data", "Invalid project or member ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const { error: deleteError } = await supabase.from("project_members").delete().eq("id", memberId).eq("project_id", projectId);
+  if (deleteError) return error("database-error", "Could not remove the project member.");
+  return { ok: true, data: null };
+}
+
 export async function listProjectActivity(projectId: string): Promise<ProjectServiceResult<readonly ProjectActivityEvent[]>> {
   if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
   const { supabase, userId } = await authUser();
@@ -218,6 +325,16 @@ export async function listProjectActivity(projectId: string): Promise<ProjectSer
     metadata: typeof row.metadata === "object" && row.metadata !== null ? row.metadata as Record<string, unknown> : {},
     createdAt: String(row.created_at),
   })) };
+}
+
+function mapInvitation(row: DatabaseRow): ProjectInvitation {
+  return {
+    id: String(row.id), projectId: String(row.project_id), invitedUserId: String(row.invited_user_id),
+    invitedBy: String(row.invited_by), projectRole: String(row.project_role),
+    status: row.status as ProjectInvitation["status"], expiresAt: String(row.expires_at),
+    respondedAt: row.responded_at == null ? undefined : String(row.responded_at),
+    createdAt: String(row.created_at),
+  };
 }
 
 function isUuid(value: string): boolean {

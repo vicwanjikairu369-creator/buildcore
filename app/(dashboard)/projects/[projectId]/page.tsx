@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getProject, listProjectActivity, listProjectMembers } from "@/features/projects/service";
+import { getProject, listProjectActivity, listProjectInvitations, listProjectMembers } from "@/features/projects/service";
 import { ProjectStatusForm } from "@/components/projects/ProjectStatusForm";
+import { ProjectEditForm } from "@/components/projects/ProjectEditForm";
+import { TeamManagementForm } from "@/components/projects/TeamManagementForm";
+import { MemberRemoveButton } from "@/components/projects/MemberRemoveButton";
 
 export const dynamic = "force-dynamic";
 
@@ -12,10 +15,11 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) redirect(`/login?next=%2Fprojects%2F${projectId}`);
 
-  const [projectResult, membersResult, activityResult] = await Promise.all([
+  const [projectResult, membersResult, activityResult, invitationsResult] = await Promise.all([
     getProject(projectId),
     listProjectMembers(projectId),
     listProjectActivity(projectId),
+    listProjectInvitations(projectId),
   ]);
 
   if (!projectResult.ok) {
@@ -26,6 +30,7 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
   const project = projectResult.data;
   const members = membersResult.ok ? membersResult.data : [];
   const activity = activityResult.ok ? activityResult.data : [];
+  const invitations = invitationsResult.ok ? invitationsResult.data : [];
 
   return (
     <main className="min-h-[65vh] bg-[#F2F4F7] px-4 py-10 sm:px-6 lg:py-14">
@@ -67,8 +72,23 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
               <h2 className="text-lg font-semibold">Team</h2>
               {members.length === 0 ? <p className="mt-3 text-sm text-[#65676B]">No active members recorded.</p> : (
                 <ul className="mt-3 space-y-3">{members.map((member) => (
-                  <li key={member.id} className="text-sm"><strong>{member.projectRole}</strong><br /><span className="text-[#65676B]">{member.status}</span></li>
+                  <li key={member.id} className="text-sm">
+                    <strong>{member.projectRole}</strong><br />
+                    <span className="text-[#65676B]">{member.status}</span>
+                    {project.ownerId === auth.user.id && member.projectRole !== "project-owner" && (
+                      <span className="ml-2"><MemberRemoveButton projectId={project.id} memberId={member.id} /></span>
+                    )}
+                  </li>
                 ))}</ul>
+              )}
+              {project.ownerId === auth.user.id && <TeamManagementForm projectId={project.id} />}
+              {project.ownerId === auth.user.id && invitations.length > 0 && (
+                <div className="mt-5 border-t border-[#E4E7EC] pt-4">
+                  <h3 className="text-sm font-semibold">Invitations</h3>
+                  <ul className="mt-2 space-y-2">{invitations.map((invitation) => (
+                    <li key={invitation.id} className="text-xs text-[#65676B]">{invitation.projectRole} · {invitation.status}</li>
+                  ))}</ul>
+                </div>
               )}
             </section>
 
@@ -82,6 +102,13 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
             </section>
           </aside>
         </div>
+
+        {project.ownerId === auth.user.id && (
+          <section className="mt-6 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
+            <h2 className="text-lg font-semibold">Edit project</h2>
+            <ProjectEditForm project={project} />
+          </section>
+        )}
 
         <section className="mt-6 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
           <h2 className="text-lg font-semibold">Planning</h2>
