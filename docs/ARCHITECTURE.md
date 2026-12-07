@@ -1124,11 +1124,18 @@ Phase 10. Launch is staged: internal testing → limited beta → general availa
 
 ### 15.5 Audit Logging
 
-`audit_logs` (append-only) records: who, what, when, target, before/after summary (no secrets), source IP/context where lawful.
+The current schema adds `admin_audit_events` through the admin dashboard
+foundation migration. Administrator sessions may read these events; direct
+authenticated-client writes are intentionally denied so users cannot forge
+audit entries. The application does not yet have a trusted writer for this
+table, so it must not be treated as a complete audit trail.
 
-Events include: role grants/revocations, verification decisions, admin data access, payment status changes, refunds, content moderation, setting changes, failed sensitive actions.
-
-Only `admin_security` (and super admin) can read; nobody can edit or delete through the application.
+Professional credential decisions are separately recorded in
+`credential_reviews` and are shown as platform activity. A trusted
+server-side writer or database trigger is still required to record other
+administrative operations before role changes, admin data access, payments,
+moderation, or settings changes can be claimed as audited. Sensitive data and
+secrets must not be copied into audit metadata.
 
 ### 15.6 Privacy by Design
 

@@ -78,6 +78,10 @@ const nextConfig: NextConfig = {
 
   poweredByHeader: false,
 
+  experimental: {
+    authInterrupts: true,
+  },
+
   compress: true,
 
   productionBrowserSourceMaps: false,

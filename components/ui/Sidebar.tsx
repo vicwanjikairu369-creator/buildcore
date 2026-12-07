@@ -104,6 +104,9 @@ function NavItem({
               {item.badgeNode ?? item.badge}
             </span>
           )}
+          {item.disabled && (
+            <span className="shrink-0 text-[10px] font-medium text-[#65676B]">Unavailable</span>
+          )}
           {hasChildren && (
             <svg
               className={`shrink-0 w-3 h-3 text-[#65676B] transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
@@ -172,6 +175,21 @@ function NavItem({
   }
 
   // Leaf item
+  if (item.disabled) {
+    return (
+      <li>
+        <span
+          aria-disabled="true"
+          aria-label={`${item.label}, unavailable`}
+          title={`${item.label} is unavailable`}
+          className={baseClass}
+        >
+          {inner}
+        </span>
+      </li>
+    );
+  }
+
   if (collapsed && depth === 0) {
     return (
       <li>
