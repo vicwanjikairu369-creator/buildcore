@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "@/lib/auth/auth-client";
 import { useTranslation } from "@/lib/i18n/use-locale";
+import { safeRedirectPath } from "@/lib/auth/redirects";
 
 // =============================================================================
 // BUILDCORE SOLUTIONS — Login Page
@@ -41,15 +42,6 @@ type FormState =
  *   - Cannot contain backslashes (browser normalization risk).
  *   - Cannot contain control characters (header injection).
  */
-function safeRedirectPath(raw: string | null): string | null {
-  if (!raw) return null;
-  if (!raw.startsWith("/") || raw.startsWith("//")) return null;
-  if (raw.includes("\\")) return null;
-  // eslint-disable-next-line no-control-regex
-  if (/[\x00-\x1f\x7f]/.test(raw)) return null;
-  return raw;
-}
-
 function LoginPageContent() {
   const { locale, t } = useTranslation();
   const router = useRouter();

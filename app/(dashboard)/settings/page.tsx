@@ -7,13 +7,12 @@ import Link from "next/link";
 // because it renders the same for every user and has no client interactivity.
 //
 // HONESTY CONTRACT:
-//   * Only /settings/profile actually exists. Every other card is marked
-//     "Planned" and rendered as a non-interactive <div>. No fake links.
-//   * No user-specific data is displayed. No auth is required to view this
-//     page — File 145 will redirect unauthenticated users if they click
-//     Profile settings.
-//   * Once the dashboard layout (BC-UI-01) exists, this page will
-//     automatically be protected by it. No changes needed here.
+//   * Profile, security, privacy, and notification settings routes are
+//     implemented. Professional preferences and application preferences
+//     remain marked "Planned" and are rendered as non-interactive rows.
+//   * No user-specific data is displayed on this overview. The dashboard
+//     layout protects this route and its child settings routes with server-side
+//     authentication, while still rendering planned entries as information.
 //
 // Palette: white / black / blue / grey-light / grey-medium / green / amber.
 // No purple. No gradients. No glassmorphism.
@@ -45,7 +44,7 @@ const SECTIONS: { title: string; cards: SettingsCard[] }[] = [
     title: "Security",
     cards: [
       {
-        href: null,
+        href: "/settings/security",
         title: "Password & security",
         description:
           "Change your password and manage account security.",
@@ -57,7 +56,7 @@ const SECTIONS: { title: string; cards: SettingsCard[] }[] = [
     title: "Privacy",
     cards: [
       {
-        href: null,
+        href: "/settings/privacy",
         title: "Privacy & data",
         description:
           "Control who can see your profile and manage your privacy preferences.",
@@ -69,7 +68,7 @@ const SECTIONS: { title: string; cards: SettingsCard[] }[] = [
     title: "Notifications",
     cards: [
       {
-        href: null,
+        href: "/settings/notifications",
         title: "Notifications",
         description:
           "Choose which emails and notifications you receive.",

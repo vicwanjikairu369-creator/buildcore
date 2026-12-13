@@ -1,5 +1,14 @@
 import { z } from "zod";
-import type { CreateProjectInput, UpdateProjectInput } from "./types";
+import type {
+  CreateProjectInput,
+  CreateProjectMilestoneInput,
+  CreateProjectPhaseInput,
+  CreateProjectTaskInput,
+  UpdateProjectInput,
+  UpdateProjectMilestoneInput,
+  UpdateProjectPhaseInput,
+  UpdateProjectTaskInput,
+} from "./types";
 
 const trimmed = (min: number, max: number, label: string) =>
   z.string().trim().min(min, `${label} is required.`).max(max, `${label} is too long.`);
@@ -134,6 +143,127 @@ export function validateUpdateProject(input: unknown): ProjectValidationResult<U
   return parse(schema, input) as ProjectValidationResult<UpdateProjectInput>;
 }
 
+export function validateCreateProjectPhase(input: unknown): ProjectValidationResult<CreateProjectPhaseInput> {
+  const schema = z.object({
+    name: trimmed(1, 200, "Phase name"),
+    description: z.string().trim().max(3000).optional(),
+    status: z.enum(["planned", "in-progress", "completed", "archived"]).optional(),
+    startDate: optionalDate,
+    endDate: optionalDate,
+    sortOrder: z.number().int().nonnegative().max(10000).optional(),
+  }).strict().superRefine((value, ctx) => {
+    if (value.startDate && value.endDate && value.endDate < value.startDate) {
+      ctx.addIssue({ code: "custom", path: ["endDate"], message: "Phase end cannot be before its start date." });
+    }
+  });
+  return parse(schema, input) as ProjectValidationResult<CreateProjectPhaseInput>;
+}
+
+export function validateUpdateProjectPhase(input: unknown): ProjectValidationResult<UpdateProjectPhaseInput> {
+  const schema = z.object({
+    name: trimmed(1, 200, "Phase name").optional(),
+    description: z.string().trim().max(3000).nullable().optional(),
+    status: z.enum(["planned", "in-progress", "completed", "archived"]).optional(),
+    startDate: z.string().date().nullable().optional(),
+    endDate: z.string().date().nullable().optional(),
+    sortOrder: z.number().int().nonnegative().max(10000).optional(),
+  }).strict().refine((value) => Object.keys(value).length > 0, "Provide at least one phase field.");
+  return parse(schema, input) as ProjectValidationResult<UpdateProjectPhaseInput>;
+}
+
+export function validateCreateProjectTask(input: unknown): ProjectValidationResult<CreateProjectTaskInput> {
+  const schema = z.object({
+    title: trimmed(1, 200, "Task title"),
+    description: z.string().trim().max(5000).optional(),
+    phaseId: z.string().uuid().optional(),
+    milestoneId: z.string().uuid().optional(),
+    assigneeId: z.string().uuid().optional(),
+    priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
+    status: z.enum(["pending", "in-progress", "blocked", "completed", "cancelled"]).optional(),
+    startDate: optionalDate,
+    deadline: optionalDate,
+  }).strict().superRefine((value, ctx) => {
+    if (value.startDate && value.deadline && value.deadline < value.startDate) {
+      ctx.addIssue({ code: "custom", path: ["deadline"], message: "Task deadline cannot be before its start date." });
+    }
+  });
+  return parse(schema, input) as ProjectValidationResult<CreateProjectTaskInput>;
+}
+
+export function validateUpdateProjectTask(input: unknown): ProjectValidationResult<UpdateProjectTaskInput> {
+  const schema = z.object({
+    title: trimmed(1, 200, "Task title").optional(),
+    description: z.string().trim().max(5000).nullable().optional(),
+    phaseId: z.string().uuid().nullable().optional(),
+    milestoneId: z.string().uuid().nullable().optional(),
+    assigneeId: z.string().uuid().nullable().optional(),
+    priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
+    status: z.enum(["pending", "in-progress", "blocked", "completed", "cancelled"]).optional(),
+    startDate: z.string().date().nullable().optional(),
+    deadline: z.string().date().nullable().optional(),
+  }).strict().refine((value) => Object.keys(value).length > 0, "Provide at least one task field.");
+  return parse(schema, input) as ProjectValidationResult<UpdateProjectTaskInput>;
+}
+
+export function validateCreateProjectMilestone(input: unknown): ProjectValidationResult<CreateProjectMilestoneInput> {
+  const schema = z.object({
+    title: trimmed(1, 200, "Milestone title"),
+    description: z.string().trim().max(3000).optional(),
+    phaseId: z.string().uuid().optional(),
+    targetDate: z.string().date(),
+    status: z.enum(["pending", "completed", "cancelled"]).optional(),
+  }).strict();
+  return parse(schema, input) as ProjectValidationResult<CreateProjectMilestoneInput>;
+}
+
+export function validateUpdateProjectMilestone(input: unknown): ProjectValidationResult<UpdateProjectMilestoneInput> {
+  const schema = z.object({
+    title: trimmed(1, 200, "Milestone title").optional(),
+    description: z.string().trim().max(3000).nullable().optional(),
+    phaseId: z.string().uuid().nullable().optional(),
+    targetDate: z.string().date().optional(),
+    status: z.enum(["pending", "completed", "cancelled"]).optional(),
+  }).strict().refine((value) => Object.keys(value).length > 0, "Provide at least one milestone field.");
+  return parse(schema, input) as ProjectValidationResult<UpdateProjectMilestoneInput>;
+}
+
+export interface ProjectDependencyInput {
+  readonly taskId: string;
+  readonly dependsOnTaskId: string;
+}
+
+export function validateProjectDependency(input: unknown): ProjectValidationResult<ProjectDependencyInput> {
+  const schema = z.object({
+    taskId: z.string().uuid(),
+    dependsOnTaskId: z.string().uuid(),
+  }).strict().refine((value) => value.taskId !== value.dependsOnTaskId, "A task cannot depend on itself.");
+  return parse(schema, input) as ProjectValidationResult<ProjectDependencyInput>;
+}
+
+export function wouldCreateDependencyCycle(
+  edges: readonly { taskId: string; dependsOnTaskId: string }[],
+  taskId: string,
+  dependsOnTaskId: string
+): boolean {
+  if (taskId === dependsOnTaskId) return true;
+  const blockers = new Map<string, string[]>();
+  for (const edge of edges) {
+    const current = blockers.get(edge.taskId) ?? [];
+    current.push(edge.dependsOnTaskId);
+    blockers.set(edge.taskId, current);
+  }
+  const visited = new Set<string>();
+  const pending = [dependsOnTaskId];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (!current || visited.has(current)) continue;
+    if (current === taskId) return true;
+    visited.add(current);
+    pending.push(...(blockers.get(current) ?? []));
+  }
+  return false;
+}
+
 function parse(schema: z.ZodType, input: unknown): ProjectValidationResult<unknown> {
   const result = schema.safeParse(input);
   if (result.success) return { ok: true, data: result.data };
@@ -148,4 +278,75 @@ function parse(schema: z.ZodType, input: unknown): ProjectValidationResult<unkno
 
 function invalidObject(): ProjectValidationResult<never> {
   return { ok: false, issues: [{ path: "", message: "Request body must be a JSON object." }] };
+}
+
+export interface CreateProjectAnnouncementInput {
+  readonly title: string;
+  readonly body: string;
+  readonly pinned?: boolean;
+}
+
+export interface UpdateProjectAnnouncementInput {
+  readonly title?: string;
+  readonly body?: string;
+  readonly pinned?: boolean;
+  readonly deleted?: boolean;
+}
+
+export function validateCreateProjectAnnouncement(input: unknown): ProjectValidationResult<CreateProjectAnnouncementInput> {
+  const schema = z.object({
+    title: trimmed(1, 200, "Announcement title"),
+    body: z.string().trim().min(1, "Announcement body is required.").max(10000),
+    pinned: z.boolean().optional(),
+  }).strict();
+  return parse(schema, input) as ProjectValidationResult<CreateProjectAnnouncementInput>;
+}
+
+export function validateUpdateProjectAnnouncement(input: unknown): ProjectValidationResult<UpdateProjectAnnouncementInput> {
+  const schema = z.object({
+    title: trimmed(1, 200, "Announcement title").optional(),
+    body: z.string().trim().min(1).max(10000).optional(),
+    pinned: z.boolean().optional(),
+    deleted: z.boolean().optional(),
+  }).strict().refine((value) => Object.keys(value).length > 0, "Provide at least one announcement field.");
+  return parse(schema, input) as ProjectValidationResult<UpdateProjectAnnouncementInput>;
+}
+
+export interface CreateProjectDiscussionInput {
+  readonly title: string;
+  readonly taskId?: string;
+}
+
+export interface CreateProjectDiscussionMessageInput {
+  readonly content: string;
+  readonly parentMessageId?: string;
+}
+
+export function validateCreateProjectDiscussion(input: unknown): ProjectValidationResult<CreateProjectDiscussionInput> {
+  const schema = z.object({
+    title: trimmed(1, 200, "Discussion title"),
+    taskId: z.string().uuid().optional(),
+  }).strict();
+  return parse(schema, input) as ProjectValidationResult<CreateProjectDiscussionInput>;
+}
+
+export function validateCreateProjectDiscussionMessage(input: unknown): ProjectValidationResult<CreateProjectDiscussionMessageInput> {
+  const schema = z.object({
+    content: z.string().trim().min(1, "Message is required.").max(10000),
+    parentMessageId: z.string().uuid().optional(),
+  }).strict();
+  return parse(schema, input) as ProjectValidationResult<CreateProjectDiscussionMessageInput>;
+}
+
+export interface UpdateProjectDiscussionMessageInput {
+  readonly content: string;
+  readonly deleted?: boolean;
+}
+
+export function validateUpdateProjectDiscussionMessage(input: unknown): ProjectValidationResult<UpdateProjectDiscussionMessageInput> {
+  const schema = z.object({
+    content: z.string().trim().min(1).max(10000).optional(),
+    deleted: z.boolean().optional(),
+  }).strict().refine((value) => value.content !== undefined || value.deleted === true, "Provide message content or confirm deletion.");
+  return parse(schema, input) as ProjectValidationResult<UpdateProjectDiscussionMessageInput>;
 }

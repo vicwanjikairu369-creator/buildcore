@@ -229,6 +229,24 @@ export async function createServiceEnquiry(
 
   // 5. Insert
   const now = new Date().toISOString();
+  const recentDuplicateCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { data: duplicate } = await supabase
+    .from("service_enquiries")
+    .select("id")
+    .eq("customer_user_id", customerUserId)
+    .eq("offering_id", validation.data.offeringId)
+    .eq("subject", validation.data.subject)
+    .eq("description", validation.data.description)
+    .gte("created_at", recentDuplicateCutoff)
+    .in("status", ["new","contacted","qualified","quotation_requested","quotation_sent","accepted","in_progress","open","responded","converted"])
+    .limit(1)
+    .maybeSingle();
+  if (duplicate) {
+    return serviceError(
+      "invalid-data",
+      "A matching enquiry was submitted recently. Reuse the existing enquiry instead of creating a duplicate."
+    );
+  }
   const { data: inserted, error: insertError } = await supabase
     .from("service_enquiries")
     .insert({

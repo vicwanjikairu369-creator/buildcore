@@ -90,11 +90,11 @@ export const SEARCHABLE_FIELDS_BY_CATEGORY: Record<
   professionals: [
     { field: "display_name", weight: 1 },
   ],
-  suppliers: [],
-  properties: [],
-  projects: [],
-  courses: [],
-  "digital-solutions": [],
+  suppliers: [{ field: "title", weight: 1 }],
+  properties: [{ field: "title", weight: 1 }],
+  projects: [{ field: "title", weight: 1 }],
+  courses: [{ field: "title", weight: 1 }],
+  "digital-solutions": [{ field: "title", weight: 1 }],
 };
 
 // =============================================================================

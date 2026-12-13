@@ -1,5 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { validateCreateProject, validateCreateProjectInvitation, validateUpdateProject, validateUpdateProjectMember } from "./validation";
+import {
+  validateCreateProject,
+  validateCreateProjectInvitation,
+  validateCreateProjectMilestone,
+  validateCreateProjectPhase,
+  validateCreateProjectTask,
+  validateProjectDependency,
+  validateUpdateProject,
+  validateUpdateProjectMember,
+  validateUpdateProjectMilestone,
+  validateUpdateProjectPhase,
+  validateUpdateProjectTask,
+  wouldCreateDependencyCycle,
+  validateCreateProjectAnnouncement,
+  validateUpdateProjectAnnouncement,
+  validateCreateProjectDiscussion,
+  validateCreateProjectDiscussionMessage,
+  validateUpdateProjectDiscussionMessage,
+} from "./validation";
 
 const validCreate = {
   title: "Residential house construction",
@@ -67,5 +85,80 @@ describe("ProjectOS Phase A validation", () => {
   it("rejects attempted immutable ownership changes", () => {
     const result = validateUpdateProject({ ownerId: "00000000-0000-4000-8000-000000000001" });
     expect(result.ok).toBe(false);
+  });
+
+  it("validates project phase creation and date ranges", () => {
+    expect(validateCreateProjectPhase({
+      name: "Design",
+      status: "planned",
+      startDate: "2027-01-01",
+      endDate: "2027-02-01",
+    }).ok).toBe(true);
+    expect(validateCreateProjectPhase({
+      name: "Invalid",
+      startDate: "2027-02-01",
+      endDate: "2027-01-01",
+    }).ok).toBe(false);
+  });
+
+  it("validates phase updates", () => {
+    expect(validateUpdateProjectPhase({ status: "archived" }).ok).toBe(true);
+    expect(validateUpdateProjectPhase({ status: "invented" }).ok).toBe(false);
+  });
+
+  it("validates task payloads and supported filters", () => {
+    expect(validateCreateProjectTask({
+      title: "Prepare foundation",
+      priority: "high",
+      status: "pending",
+      assigneeId: "00000000-0000-4000-8000-000000000001",
+    }).ok).toBe(true);
+    expect(validateUpdateProjectTask({ status: "in-progress", priority: "urgent" }).ok).toBe(true);
+    expect(validateUpdateProjectTask({ status: "invented-status" }).ok).toBe(false);
+  });
+
+  it("validates milestone payloads", () => {
+    expect(validateCreateProjectMilestone({
+      title: "Foundation approved",
+      targetDate: "2027-03-01",
+      status: "pending",
+    }).ok).toBe(true);
+    expect(validateUpdateProjectMilestone({ status: "completed" }).ok).toBe(true);
+  });
+
+  it("rejects self-dependencies and detects cycles", () => {
+    const idA = "00000000-0000-4000-8000-000000000001";
+    const idB = "00000000-0000-4000-8000-000000000002";
+    const idC = "00000000-0000-4000-8000-000000000003";
+    expect(validateProjectDependency({ taskId: idA, dependsOnTaskId: idA }).ok).toBe(false);
+    expect(wouldCreateDependencyCycle([
+      { taskId: idB, dependsOnTaskId: idA },
+      { taskId: idC, dependsOnTaskId: idB },
+    ], idA, idC)).toBe(true);
+    expect(wouldCreateDependencyCycle([
+      { taskId: idB, dependsOnTaskId: idA },
+    ], idC, idB)).toBe(false);
+  });
+
+  it("validates project announcements", () => {
+    expect(validateCreateProjectAnnouncement({
+      title: "Site meeting",
+      body: "The project team meets Friday.",
+      pinned: true,
+    }).ok).toBe(true);
+    expect(validateCreateProjectAnnouncement({ title: "", body: "" }).ok).toBe(false);
+    expect(validateUpdateProjectAnnouncement({ deleted: true }).ok).toBe(true);
+  });
+
+  it("validates project discussions and messages", () => {
+    expect(validateCreateProjectDiscussion({
+      title: "Foundation coordination",
+      taskId: "00000000-0000-4000-8000-000000000001",
+    }).ok).toBe(true);
+    expect(validateCreateProjectDiscussionMessage({
+      content: "Please review the latest drawing.",
+      parentMessageId: "00000000-0000-4000-8000-000000000002",
+    }).ok).toBe(true);
+    expect(validateUpdateProjectDiscussionMessage({ deleted: true }).ok).toBe(true);
   });
 });

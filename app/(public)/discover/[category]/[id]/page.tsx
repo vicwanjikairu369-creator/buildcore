@@ -15,6 +15,7 @@ import {
 } from "@/features/discovery/discovery-service";
 import type { DiscoveryExecutionContext } from "@/features/discovery/data-access-types";
 import { Button } from "@/components/ui/Button";
+import { SaveListingButton } from "@/components/discovery/SaveListingButton";
 
 // =============================================================================
 // PAGE CONFIGURATION
@@ -190,10 +191,8 @@ export default async function DiscoveryDetailPage({ params }: DetailPageProps) {
                 Contact the provider or learn more about this listing.
               </p>
               
-              {/* 
-                BLOCKER: The messaging/enquiry system is not yet built.
-                We render a disabled button to remain honest.
-              */}
+              <SaveListingButton category={category} listingId={record.id} />
+              <div className="mt-3" />
               <Button 
                 disabled 
                 className="w-full mb-3 opacity-50 cursor-not-allowed"
@@ -314,6 +313,7 @@ function extractCompanyName(item: DiscoveryItem): string | null {
 
 function extractPrice(item: DiscoveryItem): string | null {
   if (item.category === "properties") {
+    if (item.price == null || item.priceCurrency == null) return null;
     return new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: item.priceCurrency,

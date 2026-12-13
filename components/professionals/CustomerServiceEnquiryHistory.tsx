@@ -433,6 +433,14 @@ function CustomerEnquiryRow({
 function StatusBadge({ status }: { status: EnquiryStatus }) {
   const styles: Record<EnquiryStatus, { label: string; fg: string; bg: string; border: string; dot: string }> = {
     new: { label: "New", fg: "#0866FF", bg: "#EAF1FF", border: "#B3CCFF", dot: "●" },
+    contacted: { label: "Contacted", fg: "#0866FF", bg: "#EAF1FF", border: "#B3CCFF", dot: "●" },
+    qualified: { label: "Qualified", fg: "#16A36A", bg: "#E8F6EF", border: "#9CD9BC", dot: "●" },
+    quotation_requested: { label: "Quotation requested", fg: "#E6A23C", bg: "#FEF6E7", border: "#F4D399", dot: "◐" },
+    quotation_sent: { label: "Quotation sent", fg: "#E6A23C", bg: "#FEF6E7", border: "#F4D399", dot: "◐" },
+    accepted: { label: "Accepted", fg: "#16A36A", bg: "#E8F6EF", border: "#9CD9BC", dot: "●" },
+    in_progress: { label: "In progress", fg: "#0866FF", bg: "#EAF1FF", border: "#B3CCFF", dot: "◐" },
+    completed: { label: "Completed", fg: "#16A36A", bg: "#E8F6EF", border: "#9CD9BC", dot: "●" },
+    rejected: { label: "Rejected", fg: "#D92D20", bg: "#FEE4E2", border: "#FECACA", dot: "✕" },
     open: { label: "Open", fg: "#65676B", bg: "#F2F4F7", border: "#E4E6EB", dot: "◐" },
     responded: { label: "Responded", fg: "#E6A23C", bg: "#FEF6E7", border: "#F4D399", dot: "◐" },
     converted: { label: "Converted", fg: "#16A36A", bg: "#E8F6EF", border: "#9CD9BC", dot: "●" },
@@ -458,6 +466,14 @@ function StatusBadge({ status }: { status: EnquiryStatus }) {
 function StatusNotice({ status }: { status: EnquiryStatus }) {
   const notices: Partial<Record<EnquiryStatus, string>> = {
     new: "Your enquiry has been sent. The professional has not yet opened it.",
+    contacted: "The provider has contacted you about this enquiry.",
+    qualified: "The provider qualified this enquiry for the next stage.",
+    quotation_requested: "This enquiry is awaiting a provider quotation.",
+    quotation_sent: "A quotation is available for review.",
+    accepted: "The quotation was accepted.",
+    in_progress: "The approved work is in progress.",
+    completed: "The opportunity has been completed.",
+    rejected: "This opportunity was rejected.",
     open: "The professional has opened your enquiry and is reviewing it.",
     responded:
       "The professional has responded. Replies are managed through BuildCore messaging (coming soon).",

@@ -337,13 +337,13 @@ export function DashboardHeader({
             </div>
             <div className="py-1">
               <Link
-                href="/dashboard/profile"
+                href="/settings/profile"
                 className="block px-4 py-2 text-sm text-[#171717] hover:bg-[#F2F4F7] transition-colors"
               >
                 Profile
               </Link>
               <Link
-                href="/dashboard/settings"
+                href="/settings"
                 className="block px-4 py-2 text-sm text-[#171717] hover:bg-[#F2F4F7] transition-colors"
               >
                 Settings

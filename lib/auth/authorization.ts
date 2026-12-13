@@ -188,6 +188,21 @@ export function isAdministrator(ctx: AuthContext): boolean {
   return ctx.roles.includes('administrator')
 }
 
+export function isResourceOwner(
+  ctx: AuthContext,
+  ownerUserId: string
+): boolean {
+  if (!ctx.verified) return false
+  return ctx.userId === ownerUserId
+}
+
+export function canManageOwnedResource(
+  ctx: AuthContext,
+  ownerUserId: string
+): boolean {
+  return isResourceOwner(ctx, ownerUserId) || isAdministrator(ctx)
+}
+
 // -----------------------------------------------------------------------------
 // Diagnostics (safe for logging, never for authorization decisions)
 // -----------------------------------------------------------------------------

@@ -56,11 +56,19 @@ import type { ServiceArea } from "./types";
  */
 export type EnquiryStatus =
   | "new"
+  | "contacted"
+  | "qualified"
+  | "quotation_requested"
+  | "quotation_sent"
+  | "accepted"
+  | "in_progress"
+  | "completed"
+  | "rejected"
+  | "cancelled"
+  | "closed"
   | "open"
   | "responded"
-  | "converted"
-  | "closed"
-  | "cancelled";
+  | "converted";
 
 // =============================================================================
 // 2. CORE RECORD
@@ -352,6 +360,13 @@ export function isLegalProfessionalTransition(
   if (current === "new" && (next === "open" || next === "responded" || next === "closed")) return true;
   if (current === "open" && (next === "responded" || next === "closed")) return true;
   if (current === "responded" && (next === "converted" || next === "closed")) return true;
+  if (current === "new" && ["contacted","qualified","rejected"].includes(next)) return true;
+  if (current === "contacted" && ["qualified","quotation_requested","rejected"].includes(next)) return true;
+  if (current === "qualified" && ["quotation_requested","rejected"].includes(next)) return true;
+  if (current === "quotation_requested" && ["quotation_sent","rejected"].includes(next)) return true;
+  if (current === "quotation_sent" && ["accepted","rejected"].includes(next)) return true;
+  if (current === "accepted" && ["in_progress","rejected"].includes(next)) return true;
+  if (current === "in_progress" && ["completed","rejected"].includes(next)) return true;
   return false;
 }
 
@@ -360,7 +375,9 @@ export function isTerminalStatus(status: EnquiryStatus): boolean {
   return (
     status === "converted" ||
     status === "closed" ||
-    status === "cancelled"
+    status === "cancelled" ||
+    status === "completed" ||
+    status === "rejected"
   );
 }
 

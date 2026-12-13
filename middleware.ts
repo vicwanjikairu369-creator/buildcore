@@ -1,7 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isLocale } from "@/lib/i18n/locales";
+import { updateSession } from "@/lib/supabase/middleware";
 
-export function middleware(request: NextRequest) {
+function copyRefreshCookies(source: NextResponse, destination: NextResponse) {
+  source.cookies.getAll().forEach((cookie) => {
+    destination.cookies.set(cookie);
+  });
+  return destination;
+}
+
+export async function middleware(request: NextRequest) {
+  let sessionResponse: NextResponse | null = null;
+  try {
+    sessionResponse = await updateSession(request);
+  } catch {
+    sessionResponse = null;
+  }
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
 
@@ -28,6 +42,7 @@ export function middleware(request: NextRequest) {
   requestHeaders.set("Content-Security-Policy", csp);
 
   const { pathname } = request.nextUrl;
+  requestHeaders.set("x-buildcore-pathname", pathname);
   const segments = pathname.split("/");
   const firstSegment = segments[1];
   const cookieLocale = request.cookies.get("buildcore_locale")?.value;
@@ -59,7 +74,9 @@ export function middleware(request: NextRequest) {
       maxAge: 31536000,
       sameSite: "lax",
     });
-    return redirectResponse;
+    return sessionResponse
+      ? copyRefreshCookies(sessionResponse, redirectResponse)
+      : redirectResponse;
   }
 
   if (isLocale(firstSegment)) {
@@ -69,12 +86,16 @@ export function middleware(request: NextRequest) {
     const response = NextResponse.rewrite(rewriteUrl, { request: { headers: requestHeaders } });
     response.headers.set("Content-Security-Policy", csp);
     response.cookies.set("buildcore_locale", locale, { path: "/", maxAge: 31536000, sameSite: "lax" });
-    return response;
+    return sessionResponse
+      ? copyRefreshCookies(sessionResponse, response)
+      : response;
   }
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
-  return response;
+  return sessionResponse
+    ? copyRefreshCookies(sessionResponse, response)
+    : response;
 }
 
 export const config = {

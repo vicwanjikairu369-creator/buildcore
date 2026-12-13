@@ -36,7 +36,8 @@ import type {
 //     load.profile changes.
 //
 // BLOCKERS (reported; not fixed here — scope):
-//   * BC-UI-01 — No dashboard layout. 401 handled client-side.
+//   * BC-UI-01 — Dashboard layout protection is implemented; remaining
+//     profile and storage behavior still requires live Supabase verification.
 //   * BC-PROFILE-04 — Public profile reads blocked by RLS. Visibility
 //     setting stores correctly but has no cross-user effect until a
 //     `profiles_select_public` policy is added. Disclosed by

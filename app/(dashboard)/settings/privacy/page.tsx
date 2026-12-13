@@ -32,7 +32,8 @@ import type {
 //     `profiles_select_public` RLS policy. Disclosed via component caveats.
 //   * BC-PRIVACY-03 — No data export / account deletion endpoints exist.
 //   * BC-DB-02 — `profiles_select_public` policy missing.
-//   * BC-UI-01 — No dashboard layout; 401 handled client-side.
+//   * BC-UI-01 — Dashboard layout protection is now implemented; remaining
+//     blockers concern profile visibility RLS and data-management flows.
 //   * Duplication note — ProfileVisibilitySettings is also on
 //     /settings/profile. Single removal deferred to File 151.
 //

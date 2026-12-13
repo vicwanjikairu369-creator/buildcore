@@ -5,19 +5,11 @@
 // their trusted role assignments from Supabase, and produces a typed
 // AuthContext compatible with File 115.
 //
-// HONEST LIMITATION (reported to the architect, not fabricated):
-//   File 115's VerifiedAuthContext declares `permissions: Permission[]`.
-//   File 116 stores only roles. No role → permission mapping exists yet.
-//   This loader therefore returns `permissions: []` and sets
-//   `permissionsResolved: false` on the result. Callers MUST check this
-//   flag before treating permission checks as meaningful.
-//
-// When the role → permission mapping is decided (Options A/B/C from the
-// File 115 report), the only change needed here is:
-//   1. Resolve `roles` → `permissions` via the chosen mechanism.
-//   2. Pass the resolved array into `createVerifiedContext`.
-//   3. Set `permissionsResolved: true`.
-// No caller code needs to change.
+// Permission resolution:
+//   Roles come only from trusted auth + user_roles database reads.
+//   The server-owned role-to-permission mapping is applied centrally
+//   before an AuthContext is returned. Client data never supplies roles
+//   or permissions.
 // =============================================================================
 
 import 'server-only'
@@ -31,6 +23,8 @@ import {
   type AuthContext,
   createVerifiedContext,
 } from '@/lib/auth/authorization'
+import { resolvePermissionsFromRoles } from '@/lib/auth/permission-resolution'
+import type { Permission } from '@/lib/auth/permissions'
 
 // -----------------------------------------------------------------------------
 // Profile shape — matches supabase/migrations/0002_identity_and_roles.sql
@@ -58,12 +52,9 @@ export interface AuthenticatedUserContext {
   email: string | null
   profile: UserProfile
   roles: readonly UserRole[]
-  /**
-   * False until the role → permission mapping is implemented.
-   * Callers MUST check this before treating permission checks as
-   * meaningful. Do not remove this flag silently.
-   */
-  permissionsResolved: false
+  permissions: readonly Permission[]
+  /** True because roles came from the trusted database and were resolved centrally. */
+  permissionsResolved: true
   /** AuthContext for File 115's authorization engine. */
   authContext: AuthContext
 }
@@ -115,7 +106,7 @@ export type UserContextResult =
  *   - Trust any user-supplied IDs or roles.
  *   - Assign default roles.
  *   - Grant administrator.
- *   - Resolve permissions (see HONEST LIMITATION above).
+ *   - Trust client-supplied roles or permissions.
  */
 export async function getUserAuthorizationContext(): Promise<UserContextResult> {
   let supabase
@@ -212,14 +203,14 @@ export async function getUserAuthorizationContext(): Promise<UserContextResult> 
   const rawRoles = (roleRows ?? []).map((r) => r.role)
   const roles: UserRole[] = normalizeRoles(rawRoles)
 
-  // ---- 4. Build AuthContext ----
-  // Permissions are an empty array — see HONEST LIMITATION at top of file.
-  // File 115's createVerifiedContext requires this argument; passing an
-  // empty array is the honest representation of "no permissions assigned".
+  // ---- 4. Resolve trusted role permissions ----
+  const permissions = resolvePermissionsFromRoles(roles)
+
+  // ---- 5. Build AuthContext ----
   const authContext = createVerifiedContext({
     userId,
     roles,
-    permissions: [], // explicitly empty until role → permission mapping exists
+    permissions,
   })
 
   return {
@@ -228,7 +219,8 @@ export async function getUserAuthorizationContext(): Promise<UserContextResult> 
     email,
     profile,
     roles,
-    permissionsResolved: false,
+    permissions,
+    permissionsResolved: true,
     authContext,
   }
 }

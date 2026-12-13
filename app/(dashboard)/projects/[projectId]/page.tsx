@@ -1,11 +1,22 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getProject, listProjectActivity, listProjectInvitations, listProjectMembers } from "@/features/projects/service";
+import {
+  getProject,
+  listProjectActivity,
+  listProjectAnnouncements,
+  listProjectDiscussions,
+  listProjectDocuments,
+  listProjectInvitations,
+  listProjectMembers,
+  listProjectPlanning,
+} from "@/features/projects/service";
 import { ProjectStatusForm } from "@/components/projects/ProjectStatusForm";
 import { ProjectEditForm } from "@/components/projects/ProjectEditForm";
 import { TeamManagementForm } from "@/components/projects/TeamManagementForm";
 import { MemberRemoveButton } from "@/components/projects/MemberRemoveButton";
+import { PlanningWorkspace } from "@/components/projects/PlanningWorkspace";
+import { CollaborationWorkspace } from "@/components/projects/CollaborationWorkspace";
 
 export const dynamic = "force-dynamic";
 
@@ -15,11 +26,15 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) redirect(`/login?next=%2Fprojects%2F${projectId}`);
 
-  const [projectResult, membersResult, activityResult, invitationsResult] = await Promise.all([
+  const [projectResult, membersResult, activityResult, invitationsResult, planningResult, announcementsResult, discussionsResult, documentsResult] = await Promise.all([
     getProject(projectId),
     listProjectMembers(projectId),
     listProjectActivity(projectId),
     listProjectInvitations(projectId),
+    listProjectPlanning(projectId),
+    listProjectAnnouncements(projectId),
+    listProjectDiscussions(projectId),
+    listProjectDocuments(projectId),
   ]);
 
   if (!projectResult.ok) {
@@ -31,6 +46,23 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
   const members = membersResult.ok ? membersResult.data : [];
   const activity = activityResult.ok ? activityResult.data : [];
   const invitations = invitationsResult.ok ? invitationsResult.data : [];
+  const announcements = announcementsResult.ok ? announcementsResult.data : [];
+  const discussions = discussionsResult.ok ? discussionsResult.data : [];
+  const documents = documentsResult.ok ? documentsResult.data : [];
+  const planning = planningResult.ok ? planningResult.data : { phases: [], tasks: [], milestones: [], dependencies: [], progress: {
+    totalTasks: 0, completedTasks: 0, inProgressTasks: 0, blockedTasks: 0, pendingTasks: 0,
+    cancelledTasks: 0, overdueTasks: 0, completionPercent: 0, completedPhases: 0, totalPhases: 0,
+    completedMilestones: 0, totalMilestones: 0,
+  } };
+  const { data: roleRows } = await supabase
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", auth.user.id)
+    .eq("role", "administrator")
+    .limit(1);
+  const canManagePlanning = project.ownerId === auth.user.id || Boolean(roleRows?.length);
+  const isActiveMember = members.some((member) => member.userId === auth.user.id && member.status === "active");
+  const canParticipate = project.ownerId === auth.user.id || Boolean(roleRows?.length) || isActiveMember;
 
   return (
     <main className="min-h-[65vh] bg-[#F2F4F7] px-4 py-10 sm:px-6 lg:py-14">
@@ -111,8 +143,25 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
         )}
 
         <section className="mt-6 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
-          <h2 className="text-lg font-semibold">Planning</h2>
-          <p className="mt-3 text-sm text-[#65676B]">Phases, tasks, milestones, and timelines are prepared for the next ProjectOS phase. No planning records are fabricated here.</p>
+          <PlanningWorkspace
+            projectId={project.id}
+            planning={planning}
+            members={members}
+            canManage={canManagePlanning}
+          />
+        </section>
+
+        <section className="mt-6 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
+          <CollaborationWorkspace
+            projectId={project.id}
+            announcements={announcements}
+            discussions={discussions}
+            documents={documents}
+            tasks={planning.tasks}
+            canManageAnnouncements={canManagePlanning}
+            canManageDocuments={canParticipate}
+            canParticipate={canParticipate}
+          />
         </section>
       </div>
     </main>

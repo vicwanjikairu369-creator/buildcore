@@ -215,7 +215,7 @@ function ensurePermissionsResolved(ctx: AuthenticatedUserContext): void {
 
 /**
  * Requires a specific permission. Fails closed if permissions are not
- * yet resolvable (File 117 reports `permissionsResolved: false`).
+ * yet resolvable (the context reports `permissionsResolved: false`).
  */
 export async function requirePermission(
   permission: Permission

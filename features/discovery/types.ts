@@ -172,8 +172,8 @@ export interface PropertyDiscoveryItem extends DiscoveryItemBase {
   /** Listing type. */
   readonly listingType: "sale" | "rent";
   /** Price or monthly rent in the item's currency. */
-  readonly price: number;
-  readonly priceCurrency: string;
+  readonly price: number | null;
+  readonly priceCurrency: string | null;
   /** Bedrooms — only meaningful for residential. */
   readonly bedrooms: number | null;
   /** Bathrooms — only meaningful for residential/commercial. */

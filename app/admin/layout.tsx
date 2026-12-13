@@ -1,4 +1,5 @@
 import { forbidden, redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { requireAdministrator, UnauthenticatedError, ForbiddenError, MissingProfileError } from "@/lib/auth/guard";
 import { createClient } from "@/lib/supabase/server";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -11,7 +12,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     administrator = await requireAdministrator();
   } catch (error) {
     if (error instanceof UnauthenticatedError) {
-      redirect("/login?next=%2Fadmin");
+      const pathname = (await headers()).get("x-buildcore-pathname") ?? "/admin";
+      redirect(`/login?next=${encodeURIComponent(pathname)}`);
     }
     if (error instanceof ForbiddenError || error instanceof MissingProfileError) {
       forbidden();

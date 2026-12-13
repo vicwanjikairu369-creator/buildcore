@@ -69,6 +69,14 @@ const ACTIONS_BY_STATUS: Record<EnquiryStatus, readonly ProfessionalAction[]> = 
   converted: [],
   closed: [],
   cancelled: [],
+  contacted: [],
+  qualified: [],
+  quotation_requested: [],
+  quotation_sent: [],
+  accepted: [],
+  in_progress: [],
+  completed: [],
+  rejected: [],
 };
 
 // Labels for professional actions (imperative verbs)
@@ -620,6 +628,14 @@ function EnquiryRow({
 function StatusBadge({ status }: { status: EnquiryStatus }) {
   const styles: Record<EnquiryStatus, { label: string; fg: string; bg: string; border: string; dot: string }> = {
     new: { label: "New", fg: "#0866FF", bg: "#EAF1FF", border: "#B3CCFF", dot: "●" },
+    contacted: { label: "Contacted", fg: "#0866FF", bg: "#EAF1FF", border: "#B3CCFF", dot: "●" },
+    qualified: { label: "Qualified", fg: "#16A36A", bg: "#E8F6EF", border: "#9CD9BC", dot: "●" },
+    quotation_requested: { label: "Quotation requested", fg: "#E6A23C", bg: "#FEF6E7", border: "#F4D399", dot: "◐" },
+    quotation_sent: { label: "Quotation sent", fg: "#E6A23C", bg: "#FEF6E7", border: "#F4D399", dot: "◐" },
+    accepted: { label: "Accepted", fg: "#16A36A", bg: "#E8F6EF", border: "#9CD9BC", dot: "●" },
+    in_progress: { label: "In progress", fg: "#0866FF", bg: "#EAF1FF", border: "#B3CCFF", dot: "◐" },
+    completed: { label: "Completed", fg: "#16A36A", bg: "#E8F6EF", border: "#9CD9BC", dot: "●" },
+    rejected: { label: "Rejected", fg: "#D92D20", bg: "#FEE4E2", border: "#FECACA", dot: "✕" },
     open: { label: "Open", fg: "#65676B", bg: "#F2F4F7", border: "#E4E6EB", dot: "◐" },
     responded: { label: "Responded", fg: "#E6A23C", bg: "#FEF6E7", border: "#F4D399", dot: "◐" },
     converted: { label: "Converted", fg: "#16A36A", bg: "#E8F6EF", border: "#9CD9BC", dot: "●" },

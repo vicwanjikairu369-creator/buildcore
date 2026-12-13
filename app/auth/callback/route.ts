@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { safeRedirectPath } from '@/lib/auth/redirects'
 
 // =============================================================================
 // BUILDCORE SOLUTIONS — Auth Callback Route Handler
@@ -38,18 +39,6 @@ import { createClient } from '@/lib/supabase/server'
  *
  * Returns the safe path, or `null` if unsafe.
  */
-function safeRedirectPath(raw: string | null): string | null {
-  if (!raw) return null
-  // Must start with exactly one slash. Reject "//" (protocol-relative).
-  if (!raw.startsWith('/') || raw.startsWith('//')) return null
-  // Reject backslashes — browsers normalize "/\evil.com" to "//evil.com".
-  if (raw.includes('\\')) return null
-  // Reject control characters (newlines etc.) — header injection defense.
-  // eslint-disable-next-line no-control-regex
-  if (/[\x00-\x1f\x7f]/.test(raw)) return null
-  return raw
-}
-
 export async function GET(request: NextRequest) {
   const url = new URL(request.url)
   const code = url.searchParams.get('code')

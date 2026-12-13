@@ -31,7 +31,8 @@ import { PasswordResetSchema } from "@/lib/validations/auth";
 //   * BC-AUTH-03 — Email verification is surfaced via direct client call,
 //     not via a dedicated endpoint (functional, not ideal architecture)
 //   * BC-AUTH-01 — Password update implemented, not runtime-tested
-//   * BC-UI-01 — No dashboard layout; page handles 401 client-side
+//   * BC-UI-01 — Dashboard layout protection is implemented; password and
+//     email-state operations may still require live authentication verification.
 //
 // Palette: white / black / blue / grey-light / grey-medium / green / amber.
 // No purple. No gradients. No glassmorphism.

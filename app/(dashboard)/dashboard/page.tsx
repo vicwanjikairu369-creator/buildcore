@@ -8,6 +8,9 @@ import { ProfessionalServiceEnquiriesSection } from "@/components/professionals/
 import { ProfessionalServicesSection } from "@/components/professionals/ProfessionalServiceSection";
 import { getMessages, getNestedMessage } from "@/lib/i18n/messages";
 import { type Locale } from "@/lib/i18n/locales";
+import { CrmWorkspace } from "@/components/crm/CrmWorkspace";
+import { BookingOrderWorkspace } from "@/components/crm/BookingOrderWorkspace";
+import { FinancialWorkspace } from "@/components/payments/FinancialWorkspace";
 
 export const dynamic = "force-dynamic";
 
@@ -168,16 +171,34 @@ export default async function DashboardPage({
                 initialEnquiryId={enquiryRole === "professional" ? initialEnquiryId : undefined}
               />
             </section>
+            <section className="mt-8 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
+              <CrmWorkspace providerView />
+            </section>
+            <section className="mt-8 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
+              <BookingOrderWorkspace providerView />
+            </section>
           </>
         )}
 
         {roles.includes("customer") && (
-          <section id="customer-enquiries" className="mt-8 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
-            <CustomerServiceEnquiryHistory
-              initialEnquiryId={enquiryRole === "customer" ? initialEnquiryId : undefined}
-            />
-          </section>
+          <>
+            <section id="customer-enquiries" className="mt-8 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
+              <CustomerServiceEnquiryHistory
+                initialEnquiryId={enquiryRole === "customer" ? initialEnquiryId : undefined}
+              />
+            </section>
+            <section className="mt-8 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
+              <CrmWorkspace providerView={false} />
+            </section>
+            <section className="mt-8 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
+              <BookingOrderWorkspace providerView={false} />
+            </section>
+          </>
         )}
+
+        <section className="mt-8 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
+          <FinancialWorkspace providerView={roles.includes("professional") || roles.includes("administrator")} />
+        </section>
       </div>
     </div>
   );
