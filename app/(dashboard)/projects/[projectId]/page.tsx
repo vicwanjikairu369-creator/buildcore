@@ -17,6 +17,7 @@ import { TeamManagementForm } from "@/components/projects/TeamManagementForm";
 import { MemberRemoveButton } from "@/components/projects/MemberRemoveButton";
 import { PlanningWorkspace } from "@/components/projects/PlanningWorkspace";
 import { CollaborationWorkspace } from "@/components/projects/CollaborationWorkspace";
+import { FieldOperationsWorkspace } from "@/components/projects/FieldOperationsWorkspace";
 
 export const dynamic = "force-dynamic";
 
@@ -162,6 +163,10 @@ export default async function ProjectWorkspacePage({ params }: { params: Promise
             canManageDocuments={canParticipate}
             canParticipate={canParticipate}
           />
+        </section>
+
+        <section className="mt-6 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
+          <FieldOperationsWorkspace projectId={project.id} canManage={canParticipate} />
         </section>
       </div>
     </main>

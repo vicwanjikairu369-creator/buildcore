@@ -12,6 +12,12 @@ import {
   validateUpdateProjectPhase,
   validateUpdateProjectTask,
   wouldCreateDependencyCycle,
+  validateCreateProjectDailyReport,
+  validateUpdateProjectDailyReport,
+  validateCreateProjectInspection,
+  validateUpdateProjectInspection,
+  validateCreateProjectFieldIssue,
+  validateCreateProjectFieldRisk,
   validateCreateProjectAnnouncement,
   validateUpdateProjectAnnouncement,
   validateCreateProjectDiscussion,
@@ -160,5 +166,45 @@ describe("ProjectOS Phase A validation", () => {
       parentMessageId: "00000000-0000-4000-8000-000000000002",
     }).ok).toBe(true);
     expect(validateUpdateProjectDiscussionMessage({ deleted: true }).ok).toBe(true);
+  });
+
+  it("validates daily reports and approval fields", () => {
+    expect(validateCreateProjectDailyReport({
+      reportDate: "2027-01-15",
+      workCompleted: "Completed foundation excavation and verified survey markers.",
+      status: "draft",
+      labourSummary: { workers: 18 },
+      equipmentSummary: { excavator: 1 },
+      materialUsage: [{ category: "concrete", quantity: 10, unit: "m3" }],
+    }).ok).toBe(true);
+    expect(validateUpdateProjectDailyReport({ status: "approved" }).ok).toBe(true);
+  });
+
+  it("validates inspections and checklist updates", () => {
+    expect(validateCreateProjectInspection({
+      title: "Foundation inspection",
+      category: "structural",
+      scheduledAt: "2027-01-15T09:00:00Z",
+    }).ok).toBe(true);
+    expect(validateUpdateProjectInspection({
+      status: "failed",
+      outcome: "fail",
+      findings: "Rebar spacing requires correction.",
+    }).ok).toBe(true);
+  });
+
+  it("validates field issues and risks", () => {
+    expect(validateCreateProjectFieldIssue({
+      title: "Temporary access hazard",
+      description: "Excavation edge is not protected.",
+      category: "safety",
+      priority: "critical",
+    }).ok).toBe(true);
+    expect(validateCreateProjectFieldRisk({
+      description: "Heavy rain may delay concrete works.",
+      likelihood: "likely",
+      impact: "major",
+      mitigationPlan: "Protect the work zone and reschedule pours.",
+    }).ok).toBe(true);
   });
 });

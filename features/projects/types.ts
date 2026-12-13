@@ -306,3 +306,86 @@ export interface ProjectDiscussion {
   readonly createdAt: string;
   readonly messages: readonly ProjectDiscussionMessage[];
 }
+
+export type ProjectDailyReportStatus = "draft" | "submitted" | "reviewed" | "approved";
+
+export interface ProjectDailyReport {
+  readonly id: string;
+  readonly projectId: string;
+  readonly reportDate: string;
+  readonly authorId: string;
+  readonly phaseId?: string;
+  readonly workCompleted: string;
+  readonly workPlanned?: string;
+  readonly siteConditions?: string;
+  readonly labourSummary: Record<string, unknown>;
+  readonly equipmentSummary: Record<string, unknown>;
+  readonly materialUsage: readonly Record<string, unknown>[];
+  readonly delays?: string;
+  readonly supervisorObservations?: string;
+  readonly status: ProjectDailyReportStatus;
+  readonly submittedAt?: string;
+  readonly reviewedBy?: string;
+  readonly reviewedAt?: string;
+  readonly approvedBy?: string;
+  readonly approvedAt?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ProjectInspection {
+  readonly id: string;
+  readonly projectId: string;
+  readonly phaseId?: string;
+  readonly title: string;
+  readonly category: string;
+  readonly scheduledAt: string;
+  readonly inspectorId?: string;
+  readonly checklist: readonly Record<string, unknown>[];
+  readonly outcome?: "pass" | "fail" | "pending";
+  readonly findings?: string;
+  readonly status: "scheduled" | "in_progress" | "pending" | "passed" | "failed" | "cancelled" | "approved";
+  readonly reinspectionRequired: boolean;
+  readonly reinspectionDueAt?: string;
+  readonly approvedBy?: string;
+  readonly approvedAt?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ProjectFieldIssue {
+  readonly id: string;
+  readonly projectId: string;
+  readonly reference: string;
+  readonly title: string;
+  readonly description: string;
+  readonly category: string;
+  readonly priority: "low" | "medium" | "high" | "critical";
+  readonly phaseId?: string;
+  readonly location?: string;
+  readonly assignedUserId?: string;
+  readonly dueAt?: string;
+  readonly status: "open" | "assigned" | "in_progress" | "escalated" | "resolved" | "closed" | "cancelled";
+  readonly resolutionNotes?: string;
+  readonly resolvedAt?: string;
+  readonly createdBy: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ProjectFieldRisk {
+  readonly id: string;
+  readonly projectId: string;
+  readonly reference: string;
+  readonly description: string;
+  readonly likelihood: "unlikely" | "possible" | "likely" | "almost_certain";
+  readonly impact: "minor" | "moderate" | "major" | "severe";
+  readonly mitigationPlan?: string;
+  readonly ownerUserId?: string;
+  readonly reviewAt?: string;
+  readonly status: "active" | "monitoring" | "escalated" | "closed" | "accepted";
+  readonly escalatedAt?: string;
+  readonly resolvedAt?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}

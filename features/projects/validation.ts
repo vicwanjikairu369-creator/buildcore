@@ -350,3 +350,149 @@ export function validateUpdateProjectDiscussionMessage(input: unknown): ProjectV
   }).strict().refine((value) => value.content !== undefined || value.deleted === true, "Provide message content or confirm deletion.");
   return parse(schema, input) as ProjectValidationResult<UpdateProjectDiscussionMessageInput>;
 }
+
+export interface CreateProjectDailyReportInput {
+  readonly reportDate: string;
+  readonly phaseId?: string;
+  readonly workCompleted: string;
+  readonly workPlanned?: string;
+  readonly siteConditions?: string;
+  readonly labourSummary?: Record<string, unknown>;
+  readonly equipmentSummary?: Record<string, unknown>;
+  readonly materialUsage?: readonly Record<string, unknown>[];
+  readonly delays?: string;
+  readonly supervisorObservations?: string;
+  readonly status?: "draft" | "submitted";
+}
+
+export function validateCreateProjectDailyReport(input: unknown): ProjectValidationResult<CreateProjectDailyReportInput> {
+  const schema = z.object({
+    reportDate: z.string().date(),
+    phaseId: z.string().uuid().optional(),
+    workCompleted: z.string().trim().min(1).max(10000),
+    workPlanned: z.string().trim().max(10000).optional(),
+    siteConditions: z.string().trim().max(5000).optional(),
+    labourSummary: z.record(z.string(), z.unknown()).optional(),
+    equipmentSummary: z.record(z.string(), z.unknown()).optional(),
+    materialUsage: z.array(z.record(z.string(), z.unknown())).max(500).optional(),
+    delays: z.string().trim().max(5000).optional(),
+    supervisorObservations: z.string().trim().max(5000).optional(),
+    status: z.enum(["draft", "submitted"]).optional(),
+  }).strict();
+  return parse(schema, input) as ProjectValidationResult<CreateProjectDailyReportInput>;
+}
+
+export interface UpdateProjectDailyReportInput {
+  readonly workCompleted?: string;
+  readonly workPlanned?: string | null;
+  readonly siteConditions?: string | null;
+  readonly labourSummary?: Record<string, unknown>;
+  readonly equipmentSummary?: Record<string, unknown>;
+  readonly materialUsage?: readonly Record<string, unknown>[];
+  readonly delays?: string | null;
+  readonly supervisorObservations?: string | null;
+  readonly status?: "draft" | "submitted" | "reviewed" | "approved";
+}
+
+export function validateUpdateProjectDailyReport(input: unknown): ProjectValidationResult<UpdateProjectDailyReportInput> {
+  const schema = z.object({
+    workCompleted: z.string().trim().min(1).max(10000).optional(),
+    workPlanned: z.string().trim().max(10000).nullable().optional(),
+    siteConditions: z.string().trim().max(5000).nullable().optional(),
+    labourSummary: z.record(z.string(), z.unknown()).optional(),
+    equipmentSummary: z.record(z.string(), z.unknown()).optional(),
+    materialUsage: z.array(z.record(z.string(), z.unknown())).max(500).optional(),
+    delays: z.string().trim().max(5000).nullable().optional(),
+    supervisorObservations: z.string().trim().max(5000).nullable().optional(),
+    status: z.enum(["draft", "submitted", "reviewed", "approved"]).optional(),
+  }).strict().refine((value) => Object.keys(value).length > 0, "Provide at least one report field.");
+  return parse(schema, input) as ProjectValidationResult<UpdateProjectDailyReportInput>;
+}
+
+export interface CreateProjectInspectionInput {
+  readonly title: string;
+  readonly category: string;
+  readonly scheduledAt: string;
+  readonly phaseId?: string;
+  readonly inspectorId?: string;
+  readonly checklist?: readonly Record<string, unknown>[];
+}
+
+export function validateCreateProjectInspection(input: unknown): ProjectValidationResult<CreateProjectInspectionInput> {
+  const schema = z.object({
+    title: z.string().trim().min(1).max(200),
+    category: z.string().trim().min(1).max(64),
+    scheduledAt: z.string().datetime({ offset: true }),
+    phaseId: z.string().uuid().optional(),
+    inspectorId: z.string().uuid().optional(),
+    checklist: z.array(z.record(z.string(), z.unknown())).max(200).optional(),
+  }).strict();
+  return parse(schema, input) as ProjectValidationResult<CreateProjectInspectionInput>;
+}
+
+export interface UpdateProjectInspectionInput {
+  readonly checklist?: readonly Record<string, unknown>[];
+  readonly outcome?: "pass" | "fail" | "pending";
+  readonly findings?: string | null;
+  readonly status?: "scheduled" | "in_progress" | "pending" | "passed" | "failed" | "cancelled" | "approved";
+  readonly reinspectionRequired?: boolean;
+  readonly reinspectionDueAt?: string | null;
+}
+
+export function validateUpdateProjectInspection(input: unknown): ProjectValidationResult<UpdateProjectInspectionInput> {
+  const schema = z.object({
+    checklist: z.array(z.record(z.string(), z.unknown())).max(200).optional(),
+    outcome: z.enum(["pass", "fail", "pending"]).optional(),
+    findings: z.string().trim().max(10000).nullable().optional(),
+    status: z.enum(["scheduled","in_progress","pending","passed","failed","cancelled","approved"]).optional(),
+    reinspectionRequired: z.boolean().optional(),
+    reinspectionDueAt: z.string().datetime({ offset: true }).nullable().optional(),
+  }).strict().refine((value) => Object.keys(value).length > 0, "Provide at least one inspection field.");
+  return parse(schema, input) as ProjectValidationResult<UpdateProjectInspectionInput>;
+}
+
+export interface CreateProjectFieldIssueInput {
+  readonly title: string;
+  readonly description: string;
+  readonly category: string;
+  readonly priority?: "low" | "medium" | "high" | "critical";
+  readonly phaseId?: string;
+  readonly location?: string;
+  readonly assignedUserId?: string;
+  readonly dueAt?: string;
+}
+
+export function validateCreateProjectFieldIssue(input: unknown): ProjectValidationResult<CreateProjectFieldIssueInput> {
+  const schema = z.object({
+    title: z.string().trim().min(1).max(200),
+    description: z.string().trim().min(1).max(5000),
+    category: z.string().trim().min(1).max(64),
+    priority: z.enum(["low","medium","high","critical"]).optional(),
+    phaseId: z.string().uuid().optional(),
+    location: z.string().trim().max(300).optional(),
+    assignedUserId: z.string().uuid().optional(),
+    dueAt: z.string().datetime({ offset: true }).optional(),
+  }).strict();
+  return parse(schema, input) as ProjectValidationResult<CreateProjectFieldIssueInput>;
+}
+
+export interface CreateProjectFieldRiskInput {
+  readonly description: string;
+  readonly likelihood: "unlikely" | "possible" | "likely" | "almost_certain";
+  readonly impact: "minor" | "moderate" | "major" | "severe";
+  readonly mitigationPlan?: string;
+  readonly ownerUserId?: string;
+  readonly reviewAt?: string;
+}
+
+export function validateCreateProjectFieldRisk(input: unknown): ProjectValidationResult<CreateProjectFieldRiskInput> {
+  const schema = z.object({
+    description: z.string().trim().min(1).max(5000),
+    likelihood: z.enum(["unlikely","possible","likely","almost_certain"]),
+    impact: z.enum(["minor","moderate","major","severe"]),
+    mitigationPlan: z.string().trim().max(10000).optional(),
+    ownerUserId: z.string().uuid().optional(),
+    reviewAt: z.string().datetime({ offset: true }).optional(),
+  }).strict();
+  return parse(schema, input) as ProjectValidationResult<CreateProjectFieldRiskInput>;
+}

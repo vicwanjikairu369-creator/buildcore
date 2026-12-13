@@ -7,6 +7,12 @@ import {
   validateCreateProjectAnnouncement,
   validateCreateProjectDiscussion,
   validateCreateProjectDiscussionMessage,
+  validateCreateProjectDailyReport,
+  validateUpdateProjectDailyReport,
+  validateCreateProjectInspection,
+  validateUpdateProjectInspection,
+  validateCreateProjectFieldIssue,
+  validateCreateProjectFieldRisk,
   validateCreateProjectPhase,
   validateCreateProjectTask,
   validateProjectDependency,
@@ -36,6 +42,10 @@ import type {
   ProjectDocumentVersion,
   ProjectDiscussion,
   ProjectDiscussionMessage,
+  ProjectDailyReport,
+  ProjectInspection,
+  ProjectFieldIssue,
+  ProjectFieldRisk,
   UpdateProjectInput,
 } from "./types";
 import { normalizeRoles } from "@/lib/auth/roles";
@@ -1623,4 +1633,583 @@ export async function addProjectDocumentVersion(
   if (updateError) return error("database-error", "Version uploaded but the document could not be updated.");
   await recordPlanningActivity(supabase, projectId, userId, "project-document-version-added", `Document version ${nextVersion} uploaded`, { documentId, versionId: inserted.id });
   return { ok: true, data: mapDocumentVersion(inserted as DatabaseRow) };
+}
+
+function mapDailyReport(row: DatabaseRow): ProjectDailyReport {
+  return {
+    id: String(row.id),
+    projectId: String(row.project_id),
+    reportDate: String(row.report_date),
+    authorId: String(row.author_id),
+    phaseId: row.phase_id == null ? undefined : String(row.phase_id),
+    workCompleted: String(row.work_completed),
+    workPlanned: row.work_planned == null ? undefined : String(row.work_planned),
+    siteConditions: row.site_conditions == null ? undefined : String(row.site_conditions),
+    labourSummary: typeof row.labour_summary === "object" && row.labour_summary !== null ? row.labour_summary as Record<string, unknown> : {},
+    equipmentSummary: typeof row.equipment_summary === "object" && row.equipment_summary !== null ? row.equipment_summary as Record<string, unknown> : {},
+    materialUsage: Array.isArray(row.material_usage) ? row.material_usage as Record<string, unknown>[] : [],
+    delays: row.delays == null ? undefined : String(row.delays),
+    supervisorObservations: row.supervisor_observations == null ? undefined : String(row.supervisor_observations),
+    status: row.status as ProjectDailyReport["status"],
+    submittedAt: row.submitted_at == null ? undefined : String(row.submitted_at),
+    reviewedBy: row.reviewed_by == null ? undefined : String(row.reviewed_by),
+    reviewedAt: row.reviewed_at == null ? undefined : String(row.reviewed_at),
+    approvedBy: row.approved_by == null ? undefined : String(row.approved_by),
+    approvedAt: row.approved_at == null ? undefined : String(row.approved_at),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+export async function listProjectDailyReports(projectId: string): Promise<ProjectServiceResult<readonly ProjectDailyReport[]>> {
+  if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+  if (!participant.ok) return error("forbidden", "Project membership is required.");
+  const { data, error: queryError } = await supabase
+    .from("project_daily_reports")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("report_date", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (queryError) return error("database-error", "Could not load daily reports.");
+  return { ok: true, data: (data ?? []).map((row) => mapDailyReport(row as DatabaseRow)) };
+}
+
+export async function createProjectDailyReport(projectId: string, input: unknown): Promise<ProjectServiceResult<ProjectDailyReport>> {
+  if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+  if (!participant.ok) return error("forbidden", "Project membership is required.");
+  const validation = validateCreateProjectDailyReport(input);
+  if (!validation.ok) return error("invalid-data", "Please correct the daily report.", validation.issues);
+  const data = validation.data;
+  const status = data.status ?? "draft";
+  const { data: inserted, error: insertError } = await supabase
+    .from("project_daily_reports")
+    .insert({
+      project_id: projectId,
+      report_date: data.reportDate,
+      author_id: userId,
+      phase_id: data.phaseId ?? null,
+      work_completed: data.workCompleted,
+      work_planned: data.workPlanned ?? null,
+      site_conditions: data.siteConditions ?? null,
+      labour_summary: data.labourSummary ?? {},
+      equipment_summary: data.equipmentSummary ?? {},
+      material_usage: data.materialUsage ?? [],
+      delays: data.delays ?? null,
+      supervisor_observations: data.supervisorObservations ?? null,
+      status,
+      submitted_at: status === "submitted" ? new Date().toISOString() : null,
+    })
+    .select("*")
+    .single();
+  if (insertError) {
+    if (String(insertError.message).includes("duplicate")) return error("invalid-data", "A report already exists for this date.");
+    return error("database-error", "Could not create the daily report.");
+  }
+  await recordPlanningActivity(supabase, projectId, userId, "project-daily-report-created", `Daily site report created for ${data.reportDate}`, { reportId: inserted.id });
+  return { ok: true, data: mapDailyReport(inserted as DatabaseRow) };
+}
+
+export async function updateProjectDailyReport(projectId: string, reportId: string, input: unknown): Promise<ProjectServiceResult<ProjectDailyReport>> {
+  if (!isUuid(projectId) || !isUuid(reportId)) return error("invalid-data", "Invalid project or report ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const validation = validateUpdateProjectDailyReport(input);
+  if (!validation.ok) return error("invalid-data", "Please correct the daily report.", validation.issues);
+  const { data: current, error: fetchError } = await supabase
+    .from("project_daily_reports")
+    .select("*")
+    .eq("id", reportId)
+    .eq("project_id", projectId)
+    .maybeSingle();
+  if (fetchError) return error("database-error", "Could not verify the daily report.");
+  if (!current) return error("not-found", "Daily report not found.");
+  const access = await isProjectOwnerOrAdministrator(supabase, projectId, userId);
+  const isAuthor = String(current.author_id) === userId;
+  if (!isAuthor && !access.ok) return error("forbidden", "Only the report author, project owner or administrator can update this report.");
+  const data = validation.data;
+  if (data.status === "reviewed" || data.status === "approved") {
+    if (!access.ok) return error("forbidden", "Only the project owner or administrator can review or approve reports.");
+  }
+  if (String(current.status) === "approved" && isAuthor) return error("illegal-transition", "Approved reports cannot be edited.");
+  const oldStatus = String(current.status);
+  const nextStatus = data.status ?? oldStatus;
+  const allowed =
+    (oldStatus === "draft" && ["draft", "submitted"].includes(nextStatus))
+    || (oldStatus === "submitted" && ["submitted", "reviewed"].includes(nextStatus))
+    || (oldStatus === "reviewed" && ["reviewed", "approved"].includes(nextStatus))
+    || (oldStatus === "approved" && nextStatus === "approved");
+  if (!allowed) return error("illegal-transition", "This daily report status transition is not valid.");
+  const updates: Record<string, unknown> = {};
+  if (data.workCompleted !== undefined) updates.work_completed = data.workCompleted;
+  if (data.workPlanned !== undefined) updates.work_planned = data.workPlanned;
+  if (data.siteConditions !== undefined) updates.site_conditions = data.siteConditions;
+  if (data.labourSummary !== undefined) updates.labour_summary = data.labourSummary;
+  if (data.equipmentSummary !== undefined) updates.equipment_summary = data.equipmentSummary;
+  if (data.materialUsage !== undefined) updates.material_usage = data.materialUsage;
+  if (data.delays !== undefined) updates.delays = data.delays;
+  if (data.supervisorObservations !== undefined) updates.supervisor_observations = data.supervisorObservations;
+  if (data.status !== undefined) updates.status = data.status;
+  if (oldStatus === "draft" && nextStatus === "submitted") updates.submitted_at = new Date().toISOString();
+  if (oldStatus === "submitted" && nextStatus === "reviewed") {
+    updates.reviewed_by = userId;
+    updates.reviewed_at = new Date().toISOString();
+  }
+  if (oldStatus === "reviewed" && nextStatus === "approved") {
+    updates.approved_by = userId;
+    updates.approved_at = new Date().toISOString();
+  }
+  const { data: updated, error: updateError } = await supabase
+    .from("project_daily_reports")
+    .update(updates)
+    .eq("id", reportId)
+    .eq("project_id", projectId)
+    .select("*")
+    .maybeSingle();
+  if (updateError) return error("database-error", "Could not update the daily report.");
+  if (!updated) return error("not-found", "Daily report not found.");
+  await recordPlanningActivity(supabase, projectId, userId, "project-daily-report-updated", `Daily report changed to ${String(updated.status)}`, { reportId });
+  return { ok: true, data: mapDailyReport(updated as DatabaseRow) };
+}
+
+function mapInspection(row: DatabaseRow): ProjectInspection {
+  return {
+    id: String(row.id),
+    projectId: String(row.project_id),
+    phaseId: row.phase_id == null ? undefined : String(row.phase_id),
+    title: String(row.title),
+    category: String(row.category),
+    scheduledAt: String(row.scheduled_at),
+    inspectorId: row.inspector_id == null ? undefined : String(row.inspector_id),
+    checklist: Array.isArray(row.checklist) ? row.checklist as Record<string, unknown>[] : [],
+    outcome: row.outcome == null ? undefined : row.outcome as ProjectInspection["outcome"],
+    findings: row.findings == null ? undefined : String(row.findings),
+    status: row.status as ProjectInspection["status"],
+    reinspectionRequired: Boolean(row.reinspection_required),
+    reinspectionDueAt: row.reinspection_due_at == null ? undefined : String(row.reinspection_due_at),
+    approvedBy: row.approved_by == null ? undefined : String(row.approved_by),
+    approvedAt: row.approved_at == null ? undefined : String(row.approved_at),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+export async function listProjectInspections(projectId: string): Promise<ProjectServiceResult<readonly ProjectInspection[]>> {
+  if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+  if (!participant.ok) return error("forbidden", "Project membership is required.");
+  const { data, error: queryError } = await supabase
+    .from("project_inspections")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("scheduled_at", { ascending: true })
+    .limit(100);
+  if (queryError) return error("database-error", "Could not load inspections.");
+  return { ok: true, data: (data ?? []).map((row) => mapInspection(row as DatabaseRow)) };
+}
+
+export async function createProjectInspection(projectId: string, input: unknown): Promise<ProjectServiceResult<ProjectInspection>> {
+  if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+  if (!participant.ok) return error("forbidden", "Project membership is required.");
+  const validation = validateCreateProjectInspection(input);
+  if (!validation.ok) return error("invalid-data", "Please correct the inspection.", validation.issues);
+  const data = validation.data;
+  const { data: inserted, error: insertError } = await supabase
+    .from("project_inspections")
+    .insert({
+      project_id: projectId,
+      phase_id: data.phaseId ?? null,
+      title: data.title,
+      category: data.category,
+      scheduled_at: data.scheduledAt,
+      inspector_id: data.inspectorId ?? null,
+      checklist: data.checklist ?? [],
+      status: "scheduled",
+    })
+    .select("*")
+    .single();
+  if (insertError) return error("database-error", "Could not create the inspection.");
+  await recordPlanningActivity(supabase, projectId, userId, "project-inspection-scheduled", `Inspection scheduled: ${data.title}`, { inspectionId: inserted.id });
+  return { ok: true, data: mapInspection(inserted as DatabaseRow) };
+}
+
+export async function updateProjectInspection(projectId: string, inspectionId: string, input: unknown): Promise<ProjectServiceResult<ProjectInspection>> {
+  if (!isUuid(projectId) || !isUuid(inspectionId)) return error("invalid-data", "Invalid project or inspection ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const validation = validateUpdateProjectInspection(input);
+  if (!validation.ok) return error("invalid-data", "Please correct the inspection.", validation.issues);
+  const access = await isProjectOwnerOrAdministrator(supabase, projectId, userId);
+  if (!access.ok) {
+    const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+    if (!participant.ok) return error("forbidden", "Project membership is required.");
+  }
+  const data = validation.data;
+  const updates: Record<string, unknown> = {};
+  if (data.checklist !== undefined) updates.checklist = data.checklist;
+  if (data.outcome !== undefined) updates.outcome = data.outcome;
+  if (data.findings !== undefined) updates.findings = data.findings;
+  if (data.status !== undefined) updates.status = data.status;
+  if (data.reinspectionRequired !== undefined) updates.reinspection_required = data.reinspectionRequired;
+  if (data.reinspectionDueAt !== undefined) updates.reinspection_due_at = data.reinspectionDueAt;
+  if (data.status === "approved") {
+    if (!access.ok) return error("forbidden", "Only the project owner or administrator can approve inspections.");
+    updates.approved_by = userId;
+    updates.approved_at = new Date().toISOString();
+  }
+  const { data: updated, error: updateError } = await supabase
+    .from("project_inspections")
+    .update(updates)
+    .eq("id", inspectionId)
+    .eq("project_id", projectId)
+    .select("*")
+    .maybeSingle();
+  if (updateError) return error("database-error", "Could not update the inspection.");
+  if (!updated) return error("not-found", "Inspection not found.");
+  await recordPlanningActivity(supabase, projectId, userId, "project-inspection-updated", `Inspection changed to ${String(updated.status)}`, { inspectionId });
+  return { ok: true, data: mapInspection(updated as DatabaseRow) };
+}
+
+function mapFieldIssue(row: DatabaseRow): ProjectFieldIssue {
+  return {
+    id: String(row.id),
+    projectId: String(row.project_id),
+    reference: String(row.reference),
+    title: String(row.title),
+    description: String(row.description),
+    category: String(row.category),
+    priority: row.priority as ProjectFieldIssue["priority"],
+    phaseId: row.phase_id == null ? undefined : String(row.phase_id),
+    location: row.location == null ? undefined : String(row.location),
+    assignedUserId: row.assigned_user_id == null ? undefined : String(row.assigned_user_id),
+    dueAt: row.due_at == null ? undefined : String(row.due_at),
+    status: row.status as ProjectFieldIssue["status"],
+    resolutionNotes: row.resolution_notes == null ? undefined : String(row.resolution_notes),
+    resolvedAt: row.resolved_at == null ? undefined : String(row.resolved_at),
+    createdBy: String(row.created_by),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+export async function listProjectFieldIssues(projectId: string): Promise<ProjectServiceResult<readonly ProjectFieldIssue[]>> {
+  if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+  if (!participant.ok) return error("forbidden", "Project membership is required.");
+  const { data, error: queryError } = await supabase
+    .from("project_field_issues")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (queryError) return error("database-error", "Could not load project issues.");
+  return { ok: true, data: (data ?? []).map((row) => mapFieldIssue(row as DatabaseRow)) };
+}
+
+export async function createProjectFieldIssue(projectId: string, input: unknown): Promise<ProjectServiceResult<ProjectFieldIssue>> {
+  if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+  if (!participant.ok) return error("forbidden", "Project membership is required.");
+  const validation = validateCreateProjectFieldIssue(input);
+  if (!validation.ok) return error("invalid-data", "Please correct the issue.", validation.issues);
+  const data = validation.data;
+  const reference = `ISS-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpper}`;
+  const { data: inserted, error: insertError } = await supabase
+    .from("project_field_issues")
+    .insert({
+      project_id: projectId,
+      reference,
+      title: data.title,
+      description: data.description,
+      category: data.category,
+      priority: data.priority ?? "medium",
+      phase_id: data.phaseId ?? null,
+      location: data.location ?? null,
+      assigned_user_id: data.assignedUserId ?? null,
+      due_at: data.dueAt ?? null,
+      status: data.assignedUserId ? "assigned" : "open",
+      created_by: userId,
+    })
+    .select("*")
+    .single();
+  if (insertError) return error("database-error", "Could not create the project issue.");
+  await recordPlanningActivity(supabase, projectId, userId, "project-field-issue-created", `Issue created: ${data.title}`, { issueId: inserted.id });
+  return { ok: true, data: mapFieldIssue(inserted as DatabaseRow) };
+}
+
+export async function updateProjectFieldIssue(projectId: string, issueId: string, input: unknown): Promise<ProjectServiceResult<ProjectFieldIssue>> {
+  if (!isUuid(projectId) || !isUuid(issueId)) return error("invalid-data", "Invalid project or issue ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  if (typeof input !== "object" || input === null) return error("invalid-data", "Issue update details are required.");
+  const value = input as Record<string, unknown>;
+  const allowed = ["priority","assignedUserId","dueAt","status","resolutionNotes"];
+  const supplied = Object.keys(value);
+  if (!supplied.length || supplied.some((key) => !allowed.includes(key))) return error("invalid-data", "Invalid issue update fields.");
+  const updates: Record<string, unknown> = {};
+  if (typeof value.priority === "string" && ["low","medium","high","critical"].includes(value.priority)) updates.priority = value.priority;
+  if (value.assignedUserId === null || typeof value.assignedUserId === "string") updates.assigned_user_id = value.assignedUserId;
+  if (value.dueAt === null || typeof value.dueAt === "string") updates.due_at = value.dueAt;
+  if (typeof value.status === "string" && ["open","assigned","in_progress","escalated","resolved","closed","cancelled"].includes(value.status)) updates.status = value.status;
+  if (typeof value.resolutionNotes === "string") updates.resolution_notes = value.resolutionNotes;
+  if (value.status === "resolved" || value.status === "closed") updates.resolved_at = new Date().toISOString();
+  const access = await isProjectOwnerOrAdministrator(supabase, projectId, userId);
+  if (!access.ok) {
+    const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+    if (!participant.ok) return error("forbidden", "Project membership is required.");
+  }
+  const { data: updated, error: updateError } = await supabase
+    .from("project_field_issues")
+    .update(updates)
+    .eq("id", issueId)
+    .eq("project_id", projectId)
+    .select("*")
+    .maybeSingle();
+  if (updateError) return error("database-error", "Could not update the project issue.");
+  if (!updated) return error("not-found", "Issue not found.");
+  await recordPlanningActivity(supabase, projectId, userId, "project-field-issue-updated", `Issue updated: ${String(updated.reference)}`, { issueId });
+  return { ok: true, data: mapFieldIssue(updated as DatabaseRow) };
+}
+
+function mapFieldRisk(row: DatabaseRow): ProjectFieldRisk {
+  return {
+    id: String(row.id),
+    projectId: String(row.project_id),
+    reference: String(row.reference),
+    description: String(row.description),
+    likelihood: row.likelihood as ProjectFieldRisk["likelihood"],
+    impact: row.impact as ProjectFieldRisk["impact"],
+    mitigationPlan: row.mitigation_plan == null ? undefined : String(row.mitigation_plan),
+    ownerUserId: row.owner_user_id == null ? undefined : String(row.owner_user_id),
+    reviewAt: row.review_at == null ? undefined : String(row.review_at),
+    status: row.status as ProjectFieldRisk["status"],
+    escalatedAt: row.escalated_at == null ? undefined : String(row.escalated_at),
+    resolvedAt: row.resolved_at == null ? undefined : String(row.resolved_at),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+export async function listProjectFieldRisks(projectId: string): Promise<ProjectServiceResult<readonly ProjectFieldRisk[]>> {
+  if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+  if (!participant.ok) return error("forbidden", "Project membership is required.");
+  const { data, error: queryError } = await supabase
+    .from("project_field_risks")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (queryError) return error("database-error", "Could not load project risks.");
+  return { ok: true, data: (data ?? []).map((row) => mapFieldRisk(row as DatabaseRow)) };
+}
+
+export async function createProjectFieldRisk(projectId: string, input: unknown): Promise<ProjectServiceResult<ProjectFieldRisk>> {
+  if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+  if (!participant.ok) return error("forbidden", "Project membership is required.");
+  const validation = validateCreateProjectFieldRisk(input);
+  if (!validation.ok) return error("invalid-data", "Please correct the risk.", validation.issues);
+  const data = validation.data;
+  const reference = `RSK-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpper}`;
+  const { data: inserted, error: insertError } = await supabase
+    .from("project_field_risks")
+    .insert({
+      project_id: projectId,
+      reference,
+      description: data.description,
+      likelihood: data.likelihood,
+      impact: data.impact,
+      mitigation_plan: data.mitigationPlan ?? null,
+      owner_user_id: data.ownerUserId ?? null,
+      review_at: data.reviewAt ?? null,
+      status: "active",
+    })
+    .select("*")
+    .single();
+  if (insertError) return error("database-error", "Could not create the project risk.");
+  await recordPlanningActivity(supabase, projectId, userId, "project-field-risk-created", `Risk created: ${reference}`, { riskId: inserted.id });
+  return { ok: true, data: mapFieldRisk(inserted as DatabaseRow) };
+}
+
+export async function uploadProjectReportPhoto(
+  projectId: string,
+  reportId: string,
+  input: { filename: string; mimeType: string; sizeBytes: number; caption?: string; description?: string; bytes: Uint8Array }
+): Promise<ProjectServiceResult<Record<string, unknown>>> {
+  if (!isUuid(projectId) || !isUuid(reportId)) return error("invalid-data", "Invalid project or report ID.");
+  if (!["image/jpeg","image/png","image/webp"].includes(input.mimeType)) return error("invalid-data", "Only JPEG, PNG and WebP photographs are allowed.");
+  if (!Number.isInteger(input.sizeBytes) || input.sizeBytes < 1 || input.sizeBytes > 20971520) return error("invalid-data", "Photograph size must be between 1 byte and 20 MB.");
+  if (!input.filename || input.filename.length > 255) return error("invalid-data", "Invalid filename.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+  if (!participant.ok) return error("forbidden", "Project membership is required.");
+  const { data: report } = await supabase
+    .from("project_daily_reports")
+    .select("id")
+    .eq("id", reportId)
+    .eq("project_id", projectId)
+    .maybeSingle();
+  if (!report) return error("not-found", "Daily report not found.");
+  const photoId = crypto.randomUUID();
+  const safeFilename = input.filename.replace(/[^a-zA-Z0-9_.-]/g, "_");
+  const storagePath = `${projectId}/${reportId}/${photoId}/${safeFilename}`;
+  const { data: uploaded, error: uploadError } = await supabase.storage
+    .from("project-field-evidence")
+    .upload(storagePath, input.bytes, { contentType: input.mimeType, upsert: false });
+  if (uploadError) return error("database-error", "Could not upload the photograph.");
+  const { data: inserted, error: insertError } = await supabase
+    .from("project_report_photos")
+    .insert({
+      id: photoId,
+      project_id: projectId,
+      report_id: reportId,
+      uploader_id: userId,
+      storage_path: storagePath,
+      original_filename: input.filename,
+      mime_type: input.mimeType,
+      size_bytes: input.sizeBytes,
+      caption: input.caption ?? null,
+      description: input.description ?? null,
+    })
+    .select("*")
+    .single();
+  if (insertError) {
+    await supabase.storage.from("project-field-evidence").remove([uploaded.path]);
+    return error("database-error", "Could not save photograph metadata.");
+  }
+  await recordPlanningActivity(supabase, projectId, userId, "project-report-photo-uploaded", "Site report photograph uploaded", { reportId, photoId });
+  return { ok: true, data: inserted as Record<string, unknown> };
+}
+
+export async function updateProjectFieldRisk(projectId: string, riskId: string, input: unknown): Promise<ProjectServiceResult<ProjectFieldRisk>> {
+  if (!isUuid(projectId) || !isUuid(riskId)) return error("invalid-data", "Invalid project or risk ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  if (typeof input !== "object" || input === null) return error("invalid-data", "Risk update details are required.");
+  const value = input as Record<string, unknown>;
+  const allowed = ["likelihood","impact","mitigationPlan","ownerUserId","reviewAt","status"];
+  const supplied = Object.keys(value);
+  if (!supplied.length || supplied.some((key) => !allowed.includes(key))) return error("invalid-data", "Invalid risk update fields.");
+  const updates: Record<string, unknown> = {};
+  if (typeof value.likelihood === "string" && ["unlikely","possible","likely","almost_certain"].includes(value.likelihood)) updates.likelihood = value.likelihood;
+  if (typeof value.impact === "string" && ["minor","moderate","major","severe"].includes(value.impact)) updates.impact = value.impact;
+  if (typeof value.mitigationPlan === "string") updates.mitigation_plan = value.mitigationPlan;
+  if (value.ownerUserId === null || typeof value.ownerUserId === "string") updates.owner_user_id = value.ownerUserId;
+  if (value.reviewAt === null || typeof value.reviewAt === "string") updates.review_at = value.reviewAt;
+  if (typeof value.status === "string" && ["active","monitoring","escalated","closed","accepted"].includes(value.status)) updates.status = value.status;
+  if (value.status === "escalated") updates.escalated_at = new Date().toISOString();
+  if (value.status === "closed") updates.resolved_at = new Date().toISOString();
+  const access = await isProjectOwnerOrAdministrator(supabase, projectId, userId);
+  if (!access.ok) {
+    const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+    if (!participant.ok) return error("forbidden", "Project membership is required.");
+  }
+  const { data: updated, error: updateError } = await supabase
+    .from("project_field_risks")
+    .update(updates)
+    .eq("id", riskId)
+    .eq("project_id", projectId)
+    .select("*")
+    .maybeSingle();
+  if (updateError) return error("database-error", "Could not update the risk.");
+  if (!updated) return error("not-found", "Risk not found.");
+  await recordPlanningActivity(supabase, projectId, userId, "project-field-risk-updated", `Risk updated: ${String(updated.reference)}`, { riskId });
+  return { ok: true, data: mapFieldRisk(updated as DatabaseRow) };
+}
+
+export async function listProjectMaterialRequests(projectId: string): Promise<ProjectServiceResult<readonly Record<string, unknown>[]>> {
+  if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+  if (!participant.ok) return error("forbidden", "Project membership is required.");
+  const { data, error: queryError } = await supabase
+    .from("project_material_requests")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (queryError) return error("database-error", "Could not load material requests.");
+  return { ok: true, data: (data ?? []) as Record<string, unknown>[] };
+}
+
+export async function createProjectMaterialRequest(projectId: string, input: unknown): Promise<ProjectServiceResult<Record<string, unknown>>> {
+  if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+  if (!participant.ok) return error("forbidden", "Project membership is required.");
+  if (typeof input !== "object" || input === null) return error("invalid-data", "Material request details are required.");
+  const value = input as Record<string, unknown>;
+  if (typeof value.category !== "string" || typeof value.description !== "string" || typeof value.quantity !== "number" || typeof value.unit !== "string") {
+    return error("invalid-data", "Category, description, quantity and unit are required.");
+  }
+  if (value.quantity <= 0) return error("invalid-data", "Quantity must be positive.");
+  const reference = `MAT-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpper}`;
+  const { data: inserted, error: insertError } = await supabase
+    .from("project_material_requests")
+    .insert({
+      project_id: projectId,
+      reference,
+      category: value.category,
+      description: value.description,
+      quantity: value.quantity,
+      unit: value.unit,
+      required_at: typeof value.requiredAt === "string" ? value.requiredAt : null,
+      requested_by: userId,
+      status: "requested",
+    })
+    .select("*")
+    .single();
+  if (insertError) return error("database-error", "Could not create the material request.");
+  await recordPlanningActivity(supabase, projectId, userId, "project-material-requested", `Material request created: ${reference}`, { materialRequestId: inserted.id });
+  return { ok: true, data: inserted as Record<string, unknown> };
+}
+
+export async function listProjectCostPosition(projectId: string): Promise<ProjectServiceResult<Record<string, unknown>>> {
+  if (!isUuid(projectId)) return error("invalid-data", "Invalid project ID.");
+  const { supabase, userId } = await authUser();
+  if (!userId) return error("unauthenticated", "You must be logged in.");
+  const participant = await isActiveProjectParticipant(supabase, projectId, userId);
+  if (!participant.ok) return error("forbidden", "Project membership is required.");
+  const [{ data: budgets }, { data: entries }] = await Promise.all([
+    supabase.from("project_cost_budgets").select("*").eq("project_id", projectId),
+    supabase.from("project_cost_entries").select("*").eq("project_id", projectId),
+  ]);
+  const approvedBudgetMinor = (budgets ?? []).reduce((sum, row) => sum + (Number(row.approved_minor) || 0), 0);
+  const totals: Record<string, number> = { estimate: 0, commitment: 0, approved: 0, paid: 0, variation: 0 };
+  for (const row of entries ?? []) {
+    const type = String(row.entry_type);
+    totals[type] = (totals[type] ?? 0) + (Number(row.amount_minor) || 0);
+  }
+  return {
+    ok: true,
+    data: {
+      approvedBudgetMinor,
+      currency: budgets?.[0]?.currency ?? null,
+      ...totals,
+      remainingMinor: approvedBudgetMinor - totals.approved - totals.paid - totals.variation,
+    },
+  };
 }
