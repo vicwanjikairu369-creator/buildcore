@@ -52,6 +52,15 @@ export type NotificationEventType =
   | "service_enquiry.converted"
   | "service_enquiry.closed"
   | "service_enquiry.cancelled"
+  | "quotation.created"
+  | "quotation.accepted"
+  | "booking.confirmed"
+  | "order.created"
+  | "payment.verified"
+  | "project.created"
+  | "task.completed"
+  | "document.uploaded"
+  | "verification.approved"
   // Future categories will be added here as features land:
   // | "credential.review.verified" | "credential.review.rejected"
   // | "portfolio.entry.created" | ...
@@ -227,6 +236,9 @@ async function getAuthenticatedClient(): Promise<
  */
 function deriveCategory(eventType: NotificationEventType): NotificationCategory {
   if (eventType.startsWith("service_enquiry.")) return "enquiry";
+  if (eventType.startsWith("quotation.")) return "system";
+  if (eventType.startsWith("booking.") || eventType.startsWith("order.")) return "system";
+  if (eventType.startsWith("payment.") || eventType.startsWith("project.") || eventType.startsWith("task.") || eventType.startsWith("document.")) return "system";
   if (eventType.startsWith("credential.")) return "credential";
   if (eventType.startsWith("portfolio.")) return "portfolio";
   if (eventType.startsWith("offering.")) return "offering";

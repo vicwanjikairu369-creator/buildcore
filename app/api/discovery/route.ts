@@ -164,8 +164,8 @@ function extractFilterCandidates(url: URL): Record<string, unknown> {
  * haven't been verified by server-side code.
  */
 function buildExecutionContext(_request: NextRequest): DiscoveryExecutionContext {
-  // TODO(BC-DISCOVERY-16): once auth middleware exists, verify the session
-  // here and construct an authenticated context when a user is present.
+  // Public discovery remains public-only until category-specific identity
+  // constraints are required. The repository applies publication RLS/views.
   return { visibility: "public" };
 }
 

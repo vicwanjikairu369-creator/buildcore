@@ -71,6 +71,17 @@ export default async function DashboardPage({
     .map((row) => row.role)
     .filter((role): role is string => typeof role === "string");
 
+  const [enquiriesResult, quotationsResult, bookingsResult, ordersResult, projectsResult, invoicesResult] = await Promise.all([
+    supabase.from("service_enquiries").select("id,reference_number,status,created_at").or(`customer_user_id.eq.${authData.user.id},professional_user_id.eq.${authData.user.id}`).order("created_at", { ascending: false }).limit(5),
+    supabase.from("crm_quotations").select("id,reference_number,status,total_minor,currency,created_at").or(`customer_user_id.eq.${authData.user.id},provider_user_id.eq.${authData.user.id}`).order("created_at", { ascending: false }).limit(5),
+    supabase.from("crm_bookings").select("id,reference_number,status,starts_at,created_at").or(`customer_user_id.eq.${authData.user.id},provider_user_id.eq.${authData.user.id}`).order("created_at", { ascending: false }).limit(5),
+    supabase.from("crm_service_orders").select("id,reference_number,status,created_at").or(`customer_user_id.eq.${authData.user.id},provider_user_id.eq.${authData.user.id}`).order("created_at", { ascending: false }).limit(5),
+    supabase.from("projects").select("id,title,status,updated_at").or(`owner_id.eq.${authData.user.id},visibility.eq.public`).order("updated_at", { ascending: false }).limit(5),
+    supabase.from("financial_invoices").select("id,invoice_number,status,total_minor,currency,issued_at").or(`customer_user_id.eq.${authData.user.id},provider_user_id.eq.${authData.user.id}`).order("issued_at", { ascending: false }).limit(5),
+  ]);
+  const statusUnavailable =
+    [enquiriesResult, quotationsResult, bookingsResult, ordersResult, projectsResult, invoicesResult].some((result) => result.error);
+
   return (
     <div className="min-h-[65vh] bg-grey-light px-4 py-10 text-black sm:px-6 lg:py-14">
       <div className="mx-auto max-w-6xl">
@@ -124,6 +135,24 @@ export default async function DashboardPage({
           >
             Discover services
           </Link>
+        </section>
+
+        <section className="mt-8 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
+          <h2 className="text-lg font-semibold">My ecosystem activity</h2>
+          {statusUnavailable ? (
+            <p className="mt-3 text-sm text-[#946200]" role="status">
+              Some status sources are unavailable. Existing records are not shown as complete when their table or policy could not be queried.
+            </p>
+          ) : (
+            <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <StatusList title="Enquiries" rows={(enquiriesResult.data ?? []).map((row) => ({ id: String(row.id), label: String(row.reference_number ?? row.id), status: String(row.status), href: "/dashboard" }))} />
+              <StatusList title="Quotations" rows={(quotationsResult.data ?? []).map((row) => ({ id: String(row.id), label: String(row.reference_number), status: String(row.status), href: "/dashboard" }))} />
+              <StatusList title="Bookings" rows={(bookingsResult.data ?? []).map((row) => ({ id: String(row.id), label: String(row.reference_number), status: String(row.status), href: "/dashboard" }))} />
+              <StatusList title="Service orders" rows={(ordersResult.data ?? []).map((row) => ({ id: String(row.id), label: String(row.reference_number), status: String(row.status), href: "/dashboard" }))} />
+              <StatusList title="Projects" rows={(projectsResult.data ?? []).map((row) => ({ id: String(row.id), label: String(row.title), status: String(row.status), href: `/projects/${row.id}` }))} />
+              <StatusList title="Invoices" rows={(invoicesResult.data ?? []).map((row) => ({ id: String(row.id), label: String(row.invoice_number), status: String(row.status), href: "/payments" }))} />
+            </div>
+          )}
         </section>
 
         <div className="mt-8 grid gap-4 md:grid-cols-2">
@@ -201,6 +230,41 @@ export default async function DashboardPage({
         </section>
       </div>
     </div>
+  );
+}
+
+function StatusList({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: readonly { id: string; label: string; status: string; href: string }[];
+}) {
+  return (
+    <section className="rounded-md border border-[#E4E7EC] p-4">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="mt-3 text-xs text-[#65676B]">No records available.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-[#E4E7EC]">
+          {rows.map((row) => (
+            <li key={row.id} className="py-2">
+              {row.href.startsWith("/projects/") ? (
+                <Link href={row.href} className="block">
+                  <span className="text-xs font-medium">{row.label}</span>
+                  <span className="mt-1 block text-xs text-[#65676B]">{row.status}</span>
+                </Link>
+              ) : (
+                <>
+                  <span className="text-xs font-medium">{row.label}</span>
+                  <span className="mt-1 block text-xs text-[#65676B]">{row.status}</span>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

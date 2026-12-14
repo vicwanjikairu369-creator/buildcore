@@ -8,7 +8,7 @@ export default async function AdminAuditPage() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("admin_audit_events")
-    .select("id, action, target_type, created_at")
+    .select("id, action, target_type, target_id, metadata, created_at")
     .order("created_at", { ascending: false })
     .limit(100);
 
@@ -36,6 +36,10 @@ export default async function AdminAuditPage() {
               <div>
                 <h2 className="text-sm font-semibold">{event.action}</h2>
                 {event.target_type && <p className="mt-1 text-sm text-[#65676B]">Target type: {event.target_type}</p>}
+                {event.target_id && <p className="mt-1 text-xs text-[#65676B]">Target ID: {event.target_id}</p>}
+                {event.metadata && typeof event.metadata === "object" && "reason" in event.metadata && (
+                  <p className="mt-1 text-xs text-[#65676B]">Reason: {String((event.metadata as Record<string, unknown>).reason)}</p>
+                )}
               </div>
               <time className="text-xs text-[#65676B]" dateTime={event.created_at}>
                 {new Date(event.created_at).toLocaleString()}

@@ -14,6 +14,10 @@ import type {
   CrmQuotationItem,
   CrmServiceOrder,
 } from "./types";
+import {
+  publishEcosystemEvent,
+  reconcileAcceptedQuotationProject,
+} from "@/features/integration/ecosystem";
 
 export type CrmErrorCode =
   | "unauthenticated"
@@ -329,6 +333,33 @@ export async function updateCrmQuotationStatus(
     summary: `Quotation ${action === "send" ? "sent" : action === "accept" ? "accepted" : "rejected"}`,
     metadata: { quotationId, status: updated.status },
   });
+  if (action === "send" || action === "accept") {
+    await publishEcosystemEvent({
+      eventType: action === "accept" ? "quotation.accepted" : "quotation.created",
+      entityType: "quotation",
+      entityId: quotationId,
+      idempotencyKey: `quotation:${quotationId}:${action}`,
+      customerUserId: String(updated.customer_user_id),
+      providerUserId: String(updated.provider_user_id),
+      payload: { enquiryId: String(updated.enquiry_id), status: String(updated.status) },
+    });
+  }
+  if (action === "accept") {
+    const { data: enquiry } = await supabase
+      .from("service_enquiries")
+      .select("id,division,subject,details")
+      .eq("id", updated.enquiry_id)
+      .maybeSingle();
+    await reconcileAcceptedQuotationProject({
+      quotationId,
+      customerUserId: String(updated.customer_user_id),
+      providerUserId: String(updated.provider_user_id),
+      enquiryId: String(updated.enquiry_id),
+      title: String(enquiry?.subject ?? "Accepted service engagement"),
+      description: String(enquiry?.details ?? "Project created from an accepted BuildCore quotation."),
+      division: enquiry?.division == null ? null : String(enquiry.division),
+    });
+  }
   return { ok: true, data: await mapQuotation(supabase, updated) };
 }
 
@@ -627,6 +658,17 @@ export async function updateCrmBooking(bookingId: string, input: unknown): Promi
     .select("*")
     .single();
   if (updateError || !updated) return error("database-error", "Could not update the booking.");
+  if (data.action === "confirm") {
+    await publishEcosystemEvent({
+      eventType: "booking.confirmed",
+      entityType: "booking",
+      entityId: bookingId,
+      idempotencyKey: `booking:${bookingId}:${data.action}`,
+      customerUserId: String(updated.customer_user_id),
+      providerUserId: String(updated.provider_user_id),
+      payload: { enquiryId: updated.enquiry_id ?? null, quotationId: updated.quotation_id ?? null, status: String(updated.status) },
+    });
+  }
   return { ok: true, data: mapBooking(updated) };
 }
 
@@ -713,6 +755,15 @@ export async function createCrmServiceOrder(input: unknown): Promise<CrmResult<C
     event_type: "service-order-created",
     summary: `Service order ${referenceNumber} created`,
     metadata: { status: "awaiting_confirmation" },
+  });
+  await publishEcosystemEvent({
+    eventType: "order.created",
+    entityType: "service-order",
+    entityId: inserted.id,
+    idempotencyKey: `service-order:${inserted.id}:created`,
+    customerUserId: String(inserted.customer_user_id),
+    providerUserId: String(inserted.provider_user_id),
+    payload: { enquiryId: inserted.enquiry_id ?? null, quotationId: inserted.quotation_id ?? null, status: String(inserted.status) },
   });
   return { ok: true, data: mapServiceOrder(inserted) };
 }

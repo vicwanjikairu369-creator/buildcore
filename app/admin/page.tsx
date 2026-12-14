@@ -17,6 +17,7 @@ export default async function AdminOverviewPage() {
   }
 
   const hrefs: Record<string, string | undefined> = {
+    'Total registered users': '/admin/users',
     'Users & Accounts': '/admin/users',
     'Professionals': '/admin/users',
     'Suppliers': '/admin/users',
@@ -26,6 +27,9 @@ export default async function AdminOverviewPage() {
     'Projects': '/admin/projects',
     'Open service enquiries': '/admin/enquiries',
     'Pending verifications': '/admin/professional-verification',
+    'Marketplace listings': '/admin/moderation',
+    'Open project issues': '/admin/projects',
+    'Payments & transactions': '/admin/payments',
   };
 
   return (

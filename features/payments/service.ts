@@ -417,6 +417,16 @@ export async function processMpesaCallback(
       summary: "A Daraja callback confirmed a payment",
       metadata: { receiptReference: validated.receiptReference, amountMinor: attempt.amount_minor },
     });
+    await admin.from("ecosystem_workflow_events").insert({
+      event_type: "payment.verified",
+      entity_type: "payment-attempt",
+      entity_id: attempt.id,
+      actor_user_id: attempt.customer_user_id,
+      customer_user_id: attempt.customer_user_id,
+      provider_user_id: attempt.provider_user_id,
+      idempotency_key: `payment:${attempt.id}:verified`,
+      payload: { invoiceId: attempt.invoice_id, receiptReference: validated.receiptReference, amountMinor: attempt.amount_minor },
+    }).then(() => undefined);
     return { ok: true, duplicate: false };
   }
   const status = validated.resultCode === 1032 ? "cancelled" : "failed";
