@@ -83,3 +83,7 @@ supabase/.env
 # Optional: Cloudinary / media caches
 # =============================================================================
 .cache/
+
+# Environment variable backups — NEVER commit these
+.env*.backup
+.env*.bak
