@@ -11,6 +11,7 @@ import { type Locale } from "@/lib/i18n/locales";
 import { CrmWorkspace } from "@/components/crm/CrmWorkspace";
 import { BookingOrderWorkspace } from "@/components/crm/BookingOrderWorkspace";
 import { FinancialWorkspace } from "@/components/payments/FinancialWorkspace";
+import { MarketplaceCommerceWorkspace } from "@/components/commerce/MarketplaceCommerceWorkspace";
 
 export const dynamic = "force-dynamic";
 
@@ -223,6 +224,18 @@ export default async function DashboardPage({
               <BookingOrderWorkspace providerView={false} />
             </section>
           </>
+        )}
+
+        {(roles.includes("customer") || roles.includes("supplier") || roles.includes("property_owner") || roles.includes("property_agent")) && (
+          <section className="mt-8 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">
+            <MarketplaceCommerceWorkspace
+              supplierView={
+                roles.includes("supplier")
+                || roles.includes("property_owner")
+                || roles.includes("property_agent")
+              }
+            />
+          </section>
         )}
 
         <section className="mt-8 rounded-md border border-[#E4E7EC] bg-white p-5 sm:p-6">

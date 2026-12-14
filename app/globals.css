@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+:root {
+  --font-inter: "Segoe UI", Arial, sans-serif;
+  --font-inter-tight: "Segoe UI", Arial, sans-serif;
+  --font-jetbrains-mono: "Cascadia Code", "Courier New", monospace;
+  --font-ibm-plex-arabic: Tahoma, Arial, sans-serif;
+}
+
 /* ==========================================================================
    BUILDCORE SOLUTIONS — Global Stylesheet
    Tailwind CSS v4 | CSS-first configuration

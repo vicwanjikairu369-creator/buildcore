@@ -14,8 +14,8 @@ import {
   discoverProfessionalById,
 } from "@/features/discovery/discovery-service";
 import type { DiscoveryExecutionContext } from "@/features/discovery/data-access-types";
-import { Button } from "@/components/ui/Button";
 import { SaveListingButton } from "@/components/discovery/SaveListingButton";
+import { MarketplaceDetailActions } from "@/components/commerce/MarketplaceDetailActions";
 
 // =============================================================================
 // PAGE CONFIGURATION
@@ -192,22 +192,10 @@ export default async function DiscoveryDetailPage({ params }: DetailPageProps) {
               </p>
               
               <SaveListingButton category={category} listingId={record.id} />
+              {(category === "suppliers" || category === "properties") && (
+                <MarketplaceDetailActions category={category} listingId={record.id} />
+              )}
               <div className="mt-3" />
-              <Button 
-                disabled 
-                className="w-full mb-3 opacity-50 cursor-not-allowed"
-                title="Messaging system coming soon"
-              >
-                Send Enquiry
-              </Button>
-              <Button 
-                variant="outline" 
-                disabled
-                className="w-full opacity-50 cursor-not-allowed"
-                title="Booking system coming soon"
-              >
-                Book / Schedule
-              </Button>
               
               <div className="mt-6 pt-6 border-t border-[#E4E6EB] text-xs text-[#65676B]">
                 <p>Record ID: {record.id}</p>

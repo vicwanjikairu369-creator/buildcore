@@ -8,6 +8,10 @@ import {
   validateCreateCrmServiceOrder,
   validateUpdateCrmServiceOrder,
   bookingRangesConflict,
+  isAllowedBookingTransition,
+  isAllowedServiceOrderTransition,
+  isAllowedQuotationAction,
+  isQuotationExpired,
 } from "./validation";
 
 describe("CRM quotation validation", () => {
@@ -59,7 +63,7 @@ describe("CRM quotation validation", () => {
 
   it("validates bookings and rejects reversed time ranges", () => {
     expect(validateCreateCrmBooking({
-      providerUserId: "00000000-0000-4000-8000-000000000002",
+      enquiryId: "00000000-0000-4000-8000-000000000003",
       bookingType: "consultation",
       title: "Project consultation",
       startsAt: "2027-01-15T09:00:00Z",
@@ -67,7 +71,7 @@ describe("CRM quotation validation", () => {
       timezone: "Africa/Nairobi",
     }).ok).toBe(true);
     expect(validateCreateCrmBooking({
-      providerUserId: "00000000-0000-4000-8000-000000000002",
+      quotationId: "00000000-0000-4000-8000-000000000004",
       bookingType: "consultation",
       title: "Invalid booking",
       startsAt: "2027-01-15T10:00:00Z",
@@ -84,8 +88,7 @@ describe("CRM quotation validation", () => {
       endsAt: "2027-01-16T10:00:00Z",
     }).ok).toBe(true);
     expect(validateCreateCrmServiceOrder({
-      providerUserId: "00000000-0000-4000-8000-000000000002",
-      customerUserId: "00000000-0000-4000-8000-000000000001",
+      quotationId: "00000000-0000-4000-8000-000000000004",
       serviceCategory: "engineering",
       description: "Structural design engagement",
       currency: "KES",
@@ -107,5 +110,53 @@ describe("CRM quotation validation", () => {
       "2027-01-15T11:00:00Z",
       "2027-01-15T12:00:00Z"
     )).toBe(false);
+  });
+
+  it("requires an enquiry or quotation for booking and service-order linkage", () => {
+    expect(validateCreateCrmBooking({
+      bookingType: "consultation",
+      title: "Unlinked booking",
+      startsAt: "2027-01-15T09:00:00Z",
+      endsAt: "2027-01-15T10:00:00Z",
+      timezone: "UTC",
+    }).ok).toBe(false);
+    expect(validateCreateCrmServiceOrder({
+      serviceCategory: "engineering",
+      description: "Unlinked service order",
+      currency: "KES",
+      agreedTotalMinor: 10000,
+    }).ok).toBe(false);
+  });
+
+  it("rejects browser-supplied customer and professional ownership fields", () => {
+    expect(validateCreateCrmBooking({
+      providerUserId: "00000000-0000-4000-8000-000000000002",
+      enquiryId: "00000000-0000-4000-8000-000000000003",
+      bookingType: "consultation",
+      title: "Spoofed booking",
+      startsAt: "2027-01-15T09:00:00Z",
+      endsAt: "2027-01-15T10:00:00Z",
+      timezone: "UTC",
+    }).ok).toBe(false);
+    expect(validateCreateCrmServiceOrder({
+      customerUserId: "00000000-0000-4000-8000-000000000001",
+      providerUserId: "00000000-0000-4000-8000-000000000002",
+      quotationId: "00000000-0000-4000-8000-000000000004",
+      serviceCategory: "engineering",
+      description: "Spoofed service order",
+      currency: "KES",
+      agreedTotalMinor: 10000,
+    }).ok).toBe(false);
+  });
+
+  it("validates explicit lifecycle transitions and expired quotations", () => {
+    expect(isAllowedQuotationAction("draft", "send")).toBe(true);
+    expect(isAllowedQuotationAction("accepted", "send")).toBe(false);
+    expect(isAllowedQuotationAction("sent", "accept")).toBe(true);
+    expect(isAllowedBookingTransition("requested", "confirm")).toBe(true);
+    expect(isAllowedBookingTransition("completed", "cancel")).toBe(false);
+    expect(isAllowedServiceOrderTransition("scheduled", "in_progress")).toBe(true);
+    expect(isAllowedServiceOrderTransition("completed", "cancelled")).toBe(false);
+    expect(isQuotationExpired("2020-01-01", new Date("2027-01-01T00:00:00Z"))).toBe(true);
   });
 });

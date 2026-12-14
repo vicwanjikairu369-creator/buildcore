@@ -1928,7 +1928,7 @@ export async function createProjectFieldIssue(projectId: string, input: unknown)
   const validation = validateCreateProjectFieldIssue(input);
   if (!validation.ok) return error("invalid-data", "Please correct the issue.", validation.issues);
   const data = validation.data;
-  const reference = `ISS-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpper}`;
+  const reference = `ISS-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
   const { data: inserted, error: insertError } = await supabase
     .from("project_field_issues")
     .insert({
@@ -2030,7 +2030,7 @@ export async function createProjectFieldRisk(projectId: string, input: unknown):
   const validation = validateCreateProjectFieldRisk(input);
   if (!validation.ok) return error("invalid-data", "Please correct the risk.", validation.issues);
   const data = validation.data;
-  const reference = `RSK-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpper}`;
+  const reference = `RSK-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
   const { data: inserted, error: insertError } = await supabase
     .from("project_field_risks")
     .insert({
@@ -2166,7 +2166,7 @@ export async function createProjectMaterialRequest(projectId: string, input: unk
     return error("invalid-data", "Category, description, quantity and unit are required.");
   }
   if (value.quantity <= 0) return error("invalid-data", "Quantity must be positive.");
-  const reference = `MAT-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpper}`;
+  const reference = `MAT-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
   const { data: inserted, error: insertError } = await supabase
     .from("project_material_requests")
     .insert({
@@ -2209,7 +2209,11 @@ export async function listProjectCostPosition(projectId: string): Promise<Projec
       approvedBudgetMinor,
       currency: budgets?.[0]?.currency ?? null,
       ...totals,
-      remainingMinor: approvedBudgetMinor - totals.approved - totals.paid - totals.variation,
+      remainingMinor:
+        approvedBudgetMinor -
+        (totals.approved ?? 0) -
+        (totals.paid ?? 0) -
+        (totals.variation ?? 0),
     },
   };
 }

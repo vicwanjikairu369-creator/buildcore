@@ -16,7 +16,7 @@ export function validateAdminRoleMutation(input: unknown):
 }
 
 export const adminModerationSchema = z.object({
-  entity: z.enum(["property", "course", "supplier-product", "service-offering"]),
+  entity: z.enum(["property", "course", "supplier-product", "supplier", "service-offering"]),
   entityId: z.string().uuid(),
   action: z.enum(["publish", "suspend", "archive", "restore"]),
   reason: z.string().trim().min(3).max(2000),

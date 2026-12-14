@@ -143,7 +143,7 @@ export async function createFinancialInvoice(input: unknown): Promise<PaymentRes
       return { ok: true, data: mapInvoice(existing, items ?? []) };
     }
   }
-  const invoiceNumber = `INV-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpper}`;
+  const invoiceNumber = `INV-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
   const { data: inserted, error: insertError } = await supabase
     .from("financial_invoices")
     .insert({
@@ -248,7 +248,7 @@ export async function initiateMpesaPayment(
   if (data.amountMinor > Number(invoice.balance_minor)) {
     return error("invalid-data", "Payment amount cannot exceed the invoice balance.");
   }
-  const providerAttemptReference = `PAY-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpper}`;
+  const providerAttemptReference = `PAY-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
   const { data: inserted, error: insertError } = await supabase
     .from("financial_payment_attempts")
     .insert({
@@ -491,7 +491,7 @@ export async function reconcileMpesaAttempt(
       const receiptReference =
         typeof attempt.receipt_reference === "string"
           ? attempt.receipt_reference
-          : `RECON-${String(attempt.id).replace(/-/g, "").slice(0, 12).toUpper}`;
+          : `RECON-${String(attempt.id).replace(/-/g, "").slice(0, 12).toUpperCase()}`;
       await processMpesaCallback({
         Body: {
           stkCallback: {

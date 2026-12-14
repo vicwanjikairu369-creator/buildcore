@@ -54,7 +54,7 @@ export interface AuthenticatedUserContext {
   roles: readonly UserRole[]
   permissions: readonly Permission[]
   /** True because roles came from the trusted database and were resolved centrally. */
-  permissionsResolved: true
+  permissionsResolved: boolean
   /** AuthContext for File 115's authorization engine. */
   authContext: AuthContext
 }

@@ -103,12 +103,67 @@ export function CrmWorkspace({ providerView }: { providerView: boolean }) {
     await load();
   }
 
+  async function requestRevision(quotationId: string) {
+    const reason = window.prompt("Why should this quotation be revised?");
+    if (!reason?.trim()) return;
+    setError("");
+    setMessage("");
+    const response = await fetch(`/api/crm/quotations/${quotationId}/revisions`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: reason.trim() }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      setError(result.error?.message ?? "Could not request a revision.");
+      return;
+    }
+    setMessage("Quotation revision requested.");
+    await load();
+  }
+
+  async function revise(quotation: Quotation) {
+    const validityDate = window.prompt("Revision validity date (YYYY-MM-DD)", quotation.validityDate);
+    if (!validityDate) return;
+    setError("");
+    setMessage("");
+    const response = await fetch(`/api/crm/quotations/${quotation.id}/revisions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        enquiryId: quotation.enquiryId,
+        currency: quotation.currency,
+        validityDate,
+        terms: quotation.terms,
+        discountMinor: quotation.discountMinor,
+        taxMinor: quotation.taxMinor,
+        items: quotation.items.map((item) => ({
+          description: item.description,
+          quantity: item.quantity,
+          unit: item.unit,
+          unitPriceMinor: item.unitPriceMinor,
+        })),
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      setError(result.error?.message ?? "Could not revise the quotation.");
+      return;
+    }
+    setMessage("Quotation revision created.");
+    await load();
+  }
+
   return (
     <section aria-labelledby="crm-quotations-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="crm-quotations-heading" className="text-lg font-semibold">Quotations</h2>
-          <p className="mt-1 text-sm text-[#65676B]">Track real quotations linked to your enquiries.</p>
+          <p className="mt-1 text-sm text-[#65676B]">
+            {providerView
+              ? "Create a draft, send it for customer review, or revise it when the customer requests changes."
+              : "Review the price and terms, then accept, reject or request a revision before booking."}
+          </p>
         </div>
         {(message || error) && (
           <p role={error ? "alert" : "status"} className={`text-sm ${error ? "text-red-700" : "text-[#16A36A]"}`}>
@@ -151,8 +206,11 @@ export function CrmWorkspace({ providerView }: { providerView: boolean }) {
                   {providerView && (quotation.status === "draft" || quotation.status === "revised") && (
                     <button type="button" onClick={() => action(quotation.id, "send")} className="text-xs font-semibold text-[#0866FF]">Send</button>
                   )}
+                  {providerView && (quotation.status === "sent" || quotation.status === "revised") && (
+                    <button type="button" onClick={() => revise(quotation)} className="text-xs font-semibold text-[#0866FF]">Revise</button>
+                  )}
                   {!providerView && quotation.status === "sent" && (
-                    <div className="flex gap-3"><button type="button" onClick={() => action(quotation.id, "accept")} className="text-xs font-semibold text-[#16A36A]">Accept</button><button type="button" onClick={() => action(quotation.id, "reject")} className="text-xs font-semibold text-[#D92D20]">Reject</button></div>
+                    <div className="flex flex-wrap gap-3"><button type="button" onClick={() => action(quotation.id, "accept")} className="text-xs font-semibold text-[#16A36A]">Accept</button><button type="button" onClick={() => action(quotation.id, "reject")} className="text-xs font-semibold text-[#D92D20]">Reject</button><button type="button" onClick={() => requestRevision(quotation.id)} className="text-xs font-semibold text-[#0866FF]">Request revision</button></div>
                   )}
                 </td>
               </tr>

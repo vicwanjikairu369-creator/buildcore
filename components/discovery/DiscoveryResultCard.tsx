@@ -1,6 +1,6 @@
 import { MapPin, CheckCircle2, Tag, Briefcase, GraduationCap, Building2, Wrench } from "lucide-react";
+import Link from "next/link";
 import type { DiscoveryItem } from "@/features/discovery/types";
-import { Button } from "@/components/ui/Button";
 
 // =============================================================================
 // TYPES
@@ -101,19 +101,12 @@ export function DiscoveryResultCard({ item }: DiscoveryResultCardProps) {
             ID: {item.id.substring(0, 8)}...
           </span>
           
-          {/* 
-            BLOCKER: Detail routes do not exist yet. 
-            Do not link to a broken route. Render a disabled state.
-          */}
-          <Button 
-            variant="outline" 
-            size="sm" 
-            disabled 
-            title="Detail page coming soon"
-            className="opacity-50 cursor-not-allowed"
+          <Link
+            href={`/discover/${item.category}/${item.id}`}
+            className="inline-flex h-8 items-center rounded-[4px] border border-[#0866FF] px-3 text-xs font-semibold text-[#0866FF] hover:bg-[#0866FF]/5"
           >
             View Details
-          </Button>
+          </Link>
         </div>
       </div>
     </article>
@@ -192,11 +185,15 @@ function renderCategorySpecifics(item: DiscoveryItem) {
     case "properties":
       return (
         <div className="text-sm font-medium text-[#171717]">
-          {new Intl.NumberFormat("en-US", {
-            style: "currency",
-            currency: item.priceCurrency,
-            maximumFractionDigits: 0,
-          }).format(item.price)}
+          {item.price !== null && item.priceCurrency !== null ? (
+            new Intl.NumberFormat("en-US", {
+              style: "currency",
+              currency: item.priceCurrency,
+              maximumFractionDigits: 0,
+            }).format(item.price)
+          ) : (
+            "Price unavailable"
+          )}
         </div>
       );
       break;

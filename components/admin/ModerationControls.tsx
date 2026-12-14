@@ -7,7 +7,7 @@ export function ModerationControls({
   entityId,
   allowSuspend,
 }: {
-  entity: "property" | "course" | "supplier-product" | "service-offering";
+  entity: "property" | "course" | "supplier-product" | "supplier" | "service-offering";
   entityId: string;
   allowSuspend: boolean;
 }) {

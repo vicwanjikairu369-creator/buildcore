@@ -39,6 +39,15 @@ describe("BuildCore admin access", () => {
     expect(isAdministrator({ verified: false, reason: "no-session" })).toBe(false);
   });
 
+  it("does not treat authentication as administrator access", () => {
+    const authenticatedCustomer = createVerifiedContext({
+      userId: "00000000-0000-4000-8000-000000000004",
+      roles: ["customer"],
+      permissions: resolvePermissionsFromRoles(["customer"]),
+    });
+    expect(isAdministrator(authenticatedCustomer)).toBe(false);
+  });
+
   it("resolves permissions only from persisted trusted roles", () => {
     const customer = resolvePermissionsFromRoles(["customer"]);
     const administrator = resolvePermissionsFromRoles(["administrator"]);

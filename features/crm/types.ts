@@ -65,7 +65,7 @@ export interface CrmQuotation {
   readonly totalMinor: number;
   readonly validityDate: string;
   readonly terms?: string;
-  readonly status: "draft" | "sent" | "accepted" | "rejected" | "expired";
+  readonly status: "draft" | "sent" | "revised" | "accepted" | "rejected" | "expired";
   readonly revision: number;
   readonly sentAt?: string;
   readonly acceptedAt?: string;

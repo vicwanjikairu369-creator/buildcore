@@ -82,7 +82,6 @@ export function validateCrmEnquiryUpdate(input: unknown): CrmValidationResult<Cr
 }
 
 export interface CreateCrmBookingInput {
-  readonly providerUserId: string;
   readonly enquiryId?: string;
   readonly quotationId?: string;
   readonly bookingType: "consultation" | "site_visit" | "property_viewing" | "training" | "other";
@@ -97,7 +96,6 @@ export interface CreateCrmBookingInput {
 
 export function validateCreateCrmBooking(input: unknown): CrmValidationResult<CreateCrmBookingInput> {
   const schema = z.object({
-    providerUserId: z.string().uuid(),
     enquiryId: z.string().uuid().optional(),
     quotationId: z.string().uuid().optional(),
     bookingType: z.enum(["consultation","site_visit","property_viewing","training","other"]),
@@ -111,6 +109,9 @@ export function validateCreateCrmBooking(input: unknown): CrmValidationResult<Cr
   }).strict().superRefine((value, ctx) => {
     if (new Date(value.endsAt).getTime() <= new Date(value.startsAt).getTime()) {
       ctx.addIssue({ code: "custom", path: ["endsAt"], message: "Booking end must be after its start." });
+    }
+    if (!value.enquiryId && !value.quotationId) {
+      ctx.addIssue({ code: "custom", path: ["enquiryId"], message: "A booking must be linked to an enquiry or accepted quotation." });
     }
   });
   const result = schema.safeParse(input);
@@ -151,8 +152,6 @@ export function validateUpdateCrmBooking(input: unknown): CrmValidationResult<Up
 }
 
 export interface CreateCrmServiceOrderInput {
-  readonly providerUserId: string;
-  readonly customerUserId: string;
   readonly enquiryId?: string;
   readonly quotationId?: string;
   readonly serviceCategory: string;
@@ -168,8 +167,6 @@ export interface CreateCrmServiceOrderInput {
 
 export function validateCreateCrmServiceOrder(input: unknown): CrmValidationResult<CreateCrmServiceOrderInput> {
   const schema = z.object({
-    providerUserId: z.string().uuid(),
-    customerUserId: z.string().uuid(),
     enquiryId: z.string().uuid().optional(),
     quotationId: z.string().uuid().optional(),
     serviceCategory: z.string().trim().min(1).max(64),
@@ -181,7 +178,11 @@ export function validateCreateCrmServiceOrder(input: unknown): CrmValidationResu
     timezone: z.string().trim().min(1).max(100).optional(),
     assignedUserId: z.string().uuid().optional(),
     idempotencyKey: z.string().trim().min(1).max(100).optional(),
-  }).strict();
+  }).strict().superRefine((value, ctx) => {
+    if (!value.enquiryId && !value.quotationId) {
+      ctx.addIssue({ code: "custom", path: ["quotationId"], message: "A service order must be linked to an enquiry or accepted quotation." });
+    }
+  });
   const result = schema.safeParse(input);
   if (!result.success) {
     return { ok: false, issues: result.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) };
@@ -220,4 +221,44 @@ export function bookingRangesConflict(
 ): boolean {
   return new Date(existingStartsAt).getTime() < new Date(requestedEndsAt).getTime()
     && new Date(requestedStartsAt).getTime() < new Date(existingEndsAt).getTime();
+}
+
+export function isQuotationExpired(validityDate: string, now: Date = new Date()): boolean {
+  const validity = new Date(`${validityDate}T23:59:59.999Z`).getTime();
+  return !Number.isFinite(validity) || validity < now.getTime();
+}
+
+export function isAllowedQuotationAction(
+  status: string,
+  action: "send" | "accept" | "reject"
+): boolean {
+  if (action === "send") return status === "draft" || status === "revised";
+  return status === "sent";
+}
+
+export function isAllowedServiceOrderTransition(
+  current: string,
+  next: string
+): boolean {
+  return (
+    (current === "awaiting_confirmation" && ["confirmed", "cancelled"].includes(next))
+    || (current === "confirmed" && ["scheduled", "cancelled"].includes(next))
+    || (current === "scheduled" && ["in_progress", "cancelled"].includes(next))
+    || (current === "in_progress" && ["awaiting_customer_approval", "cancelled", "disputed"].includes(next))
+    || (current === "awaiting_customer_approval" && ["completed", "disputed"].includes(next))
+    || (current === "disputed" && ["completed", "cancelled"].includes(next))
+  );
+}
+
+export function isAllowedBookingTransition(
+  current: string,
+  action: "confirm" | "reject" | "reschedule" | "complete" | "cancel"
+): boolean {
+  return (
+    (action === "confirm" && current === "requested")
+    || (action === "reject" && current === "requested")
+    || (action === "reschedule" && ["requested", "confirmed"].includes(current))
+    || (action === "complete" && current === "confirmed")
+    || (action === "cancel" && ["requested", "confirmed", "rescheduled"].includes(current))
+  );
 }

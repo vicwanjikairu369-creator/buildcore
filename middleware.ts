@@ -11,9 +11,11 @@ function copyRefreshCookies(source: NextResponse, destination: NextResponse) {
 
 export async function middleware(request: NextRequest) {
   let sessionResponse: NextResponse | null = null;
+  let authConfigurationAvailable = true;
   try {
     sessionResponse = await updateSession(request);
   } catch {
+    authConfigurationAvailable = false;
     sessionResponse = null;
   }
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
@@ -43,6 +45,9 @@ export async function middleware(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
   requestHeaders.set("x-buildcore-pathname", pathname);
+  if (!authConfigurationAvailable) {
+    requestHeaders.set("x-buildcore-auth-state", "unavailable");
+  }
   const segments = pathname.split("/");
   const firstSegment = segments[1];
   const cookieLocale = request.cookies.get("buildcore_locale")?.value;

@@ -107,6 +107,9 @@ export function validateNotificationPreferences(input: unknown):
     adminEnabled: "admin_enabled",
   };
   const data: Record<string, boolean> = {};
-  for (const [key, value] of Object.entries(result.data)) data[mapping[key]] = value;
+  for (const [key, value] of Object.entries(result.data)) {
+    const mappedKey = mapping[key];
+    if (mappedKey) data[mappedKey] = value;
+  }
   return { ok: true, data: data as Record<"in_app_enabled" | "message_enabled" | "enquiry_enabled" | "project_enabled" | "announcement_enabled" | "document_enabled" | "quotation_enabled" | "admin_enabled", boolean> };
 }

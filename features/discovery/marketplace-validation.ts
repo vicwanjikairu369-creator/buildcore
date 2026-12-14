@@ -20,7 +20,7 @@ export interface MarketplacePropertyInput {
   readonly bathrooms?: number;
   readonly areaSqm?: number;
   readonly media?: readonly string[];
-  readonly status?: "draft" | "published";
+  readonly status?: "draft";
 }
 
 export function validateMarketplaceProperty(input: unknown):
@@ -38,7 +38,7 @@ export function validateMarketplaceProperty(input: unknown):
     bathrooms: z.number().int().nonnegative().max(100).optional(),
     areaSqm: z.number().nonnegative().optional(),
     media: z.array(z.string().url()).max(20).optional(),
-    status: z.enum(["draft", "published"]).optional(),
+    status: z.literal("draft").optional(),
   }).strict().superRefine((value, ctx) => {
     if ((value.price !== undefined) !== (value.currency !== undefined)) {
       ctx.addIssue({ code: "custom", path: [value.price === undefined ? "price" : "currency"], message: "Price and currency must be provided together." });
@@ -63,7 +63,7 @@ export interface MarketplaceCourseInput {
   readonly enrolmentOpen: boolean;
   readonly location: { country?: string; city?: string; region?: string };
   readonly media?: readonly string[];
-  readonly status?: "draft" | "published";
+  readonly status?: "draft";
 }
 
 export function validateMarketplaceCourse(input: unknown):
@@ -81,7 +81,7 @@ export function validateMarketplaceCourse(input: unknown):
     enrolmentOpen: z.boolean(),
     location: locationSchema,
     media: z.array(z.string().url()).max(20).optional(),
-    status: z.enum(["draft", "published"]).optional(),
+    status: z.literal("draft").optional(),
   }).strict().superRefine((value, ctx) => {
     if ((value.price !== undefined) !== (value.currency !== undefined)) {
       ctx.addIssue({ code: "custom", path: [value.price === undefined ? "price" : "currency"], message: "Price and currency must be provided together." });
@@ -107,7 +107,7 @@ export interface MarketplaceSupplierProductInput {
   readonly delivers: boolean;
   readonly location: { country?: string; city?: string; region?: string };
   readonly media?: readonly string[];
-  readonly status?: "draft" | "published";
+  readonly status?: "draft";
 }
 
 export function validateMarketplaceSupplierProduct(input: unknown):
@@ -126,7 +126,7 @@ export function validateMarketplaceSupplierProduct(input: unknown):
     delivers: z.boolean(),
     location: locationSchema,
     media: z.array(z.string().url()).max(20).optional(),
-    status: z.enum(["draft", "published"]).optional(),
+    status: z.literal("draft").optional(),
   }).strict().superRefine((value, ctx) => {
     if ((value.price !== undefined) !== (value.currency !== undefined)) {
       ctx.addIssue({ code: "custom", path: [value.price === undefined ? "price" : "currency"], message: "Price and currency must be provided together." });

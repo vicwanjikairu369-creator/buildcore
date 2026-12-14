@@ -98,6 +98,17 @@ const INTERNATIONAL_PILLARS = [
   { term: "Local expertise", detail: "Verified professionals anchored in the communities they serve." },
 ] as const;
 
+const QUICK_ACTIONS = [
+  { labelKey: "buildHouse", detailKey: "constructionPlanning", href: "/divisions/construction" },
+  { labelKey: "findEngineer", detailKey: "engineeringExpertise", href: "/divisions/engineering" },
+  { labelKey: "findContractor", detailKey: "qualifiedDelivery", href: "/divisions/construction" },
+  { labelKey: "findSupplier", detailKey: "materialsEquipment", href: "/divisions/supply" },
+  { labelKey: "findProperty", detailKey: "salesRentals", href: "/divisions/properties" },
+  { labelKey: "learnSkill", detailKey: "technicalCourses", href: "/divisions/academy" },
+  { labelKey: "getLegal", detailKey: "contractGuidance", href: "/divisions/legal" },
+  { labelKey: "buildDigital", detailKey: "webAutomation", href: "/divisions/digital" },
+] as const;
+
 // ---------------------------------------------------------------------------
 // Section label
 // ---------------------------------------------------------------------------
@@ -128,7 +139,7 @@ export default async function HomePage() {
             <div className="mx-auto max-w-[820px]">
               <SectionLabel>{t("homepage.eyebrow")}</SectionLabel>
               <h1 className="mt-4 font-display text-display-xl font-semibold leading-[1.02] tracking-[-0.03em] text-black">
-                {t("homepage.heroTitle")}
+                {t("homepage.title")}
               </h1>
               <p className="mt-6 max-w-[60ch] text-body-l leading-relaxed text-grey-medium">
                 {t("homepage.heroDescription")}
@@ -138,9 +149,9 @@ export default async function HomePage() {
                 <a href="#divisions" className="inline-flex h-12 items-center justify-center rounded-[4px] bg-blue px-6 text-[15px] font-medium text-white transition-colors duration-150 hover:bg-[#0557DB] hover:no-underline">
                   {t("homepage.exploreSolutions")}
                 </a>
-                <a href="#start" className="inline-flex h-12 items-center justify-center rounded-[4px] border border-[#C9CDD3] bg-white px-6 text-[15px] font-medium text-black transition-colors duration-150 hover:bg-black/[0.04] hover:no-underline">
-                  {t("homepage.tellUs")}
-                </a>
+                <Link href="/contact" className="inline-flex h-12 items-center justify-center rounded-[4px] border border-[#C9CDD3] bg-white px-6 text-[15px] font-medium text-black transition-colors duration-150 hover:bg-black/[0.04] hover:no-underline">
+                  {t("homepage.getProfessionalAssistance")}
+                </Link>
               </div>
 
               <div className="mt-12 rounded-[6px] border border-[#E4E7EC] bg-white p-4 lg:p-5">
@@ -170,6 +181,36 @@ export default async function HomePage() {
                 </li>
               ))}
             </ul>
+          </div>
+        </section>
+
+        {/* ============ QUICK ACTIONS ============ */}
+        <section className="border-b border-[#E4E7EC] bg-grey-light">
+          <div className="container-marketing py-12 lg:py-16">
+            <div className="max-w-[720px]">
+              <SectionLabel>{t("homepage.quickActionsEyebrow")}</SectionLabel>
+              <h2 className="mt-3 font-display text-display-m font-semibold leading-[1.1] tracking-[-0.02em] text-black">
+                {t("homepage.quickActionsTitle")}
+              </h2>
+            </div>
+            <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {QUICK_ACTIONS.map((action) => (
+                <Link
+                  key={action.labelKey}
+                  href={action.href}
+                  className="group rounded-[6px] border border-[#E4E7EC] bg-white p-4 transition-colors duration-150 hover:border-blue/50 hover:no-underline"
+                >
+                  <p className="text-[14px] font-semibold text-black">{t(`homepage.quickActions.${action.labelKey}`)}</p>
+                  <p className="mt-1 text-[12px] text-grey-medium">{t(`homepage.quickActions.${action.detailKey}`)}</p>
+                  <span className="mt-4 inline-flex items-center gap-1 text-[12px] font-medium text-blue">
+                    {t("homepage.open")}
+                    <svg className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M5 12h14M13 6l6 6-6 6" />
+                    </svg>
+                  </span>
+                </Link>
+              ))}
+            </div>
           </div>
         </section>
 

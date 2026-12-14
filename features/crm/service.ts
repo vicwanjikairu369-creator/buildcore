@@ -7,6 +7,10 @@ import {
   validateUpdateCrmBooking,
   validateCreateCrmServiceOrder,
   validateUpdateCrmServiceOrder,
+  isAllowedQuotationAction,
+  isAllowedServiceOrderTransition,
+  isAllowedBookingTransition,
+  isQuotationExpired,
 } from "./validation";
 import type {
   CrmBooking,
@@ -192,7 +196,7 @@ export async function createCrmQuotation(input: unknown): Promise<CrmResult<CrmQ
   } catch (calculationError) {
     return error("invalid-data", calculationError instanceof Error ? calculationError.message : "Invalid quotation totals.");
   }
-  const referenceNumber = `QT-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpper}`;
+  const referenceNumber = `QT-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
   const { data: inserted, error: insertError } = await supabase
     .from("crm_quotations")
     .insert({
@@ -307,11 +311,9 @@ export async function updateCrmQuotationStatus(
   if (!current) return error("not-found", "Quotation not found.");
   if (action === "send" && current.provider_user_id !== userId) return error("forbidden", "Only the provider can send this quotation.");
   if (action !== "send" && current.customer_user_id !== userId) return error("forbidden", "Only the customer can accept or reject this quotation.");
-  const allowed =
-    (action === "send" && ["draft","revised"].includes(String(current.status)))
-    || ((action === "accept" || action === "reject") && current.status === "sent");
+  const allowed = isAllowedQuotationAction(String(current.status), action);
   if (!allowed) return error("illegal-transition", "This quotation action is not valid in its current state.");
-  if ((action === "accept" || action === "reject") && String(current.validity_date) < new Date().toISOString().slice(0, 10)) {
+  if ((action === "accept" || action === "reject") && isQuotationExpired(String(current.validity_date))) {
     return error("illegal-transition", "This quotation has expired.");
   }
   const now = new Date().toISOString();
@@ -528,6 +530,31 @@ export async function createCrmBooking(input: unknown): Promise<CrmResult<CrmBoo
   if (!validation.ok) return error("invalid-data", "Please correct the booking.", validation.issues);
   const data = validation.data!;
 
+  let providerUserId: string | null = null;
+  if (data.quotationId) {
+    const { data: quotation, error: quotationError } = await supabase
+      .from("crm_quotations")
+      .select("id,customer_user_id,provider_user_id,status")
+      .eq("id", data.quotationId)
+      .maybeSingle();
+    if (quotationError) return error("database-error", "Could not verify the quotation.");
+    if (!quotation) return error("not-found", "Quotation not found.");
+    if (String(quotation.status) !== "accepted") return error("illegal-transition", "Bookings require an accepted quotation.");
+    if (String(quotation.customer_user_id) !== userId) return error("forbidden", "Only the quotation customer can request a booking.");
+    providerUserId = String(quotation.provider_user_id);
+  } else if (data.enquiryId) {
+    const { data: enquiry, error: enquiryError } = await supabase
+      .from("service_enquiries")
+      .select("id,customer_user_id,professional_user_id,assigned_provider_user_id,status")
+      .eq("id", data.enquiryId)
+      .maybeSingle();
+    if (enquiryError) return error("database-error", "Could not verify the enquiry.");
+    if (!enquiry) return error("not-found", "Enquiry not found.");
+    if (String(enquiry.customer_user_id) !== userId) return error("forbidden", "Only the enquiry customer can request a booking.");
+    providerUserId = String(enquiry.assigned_provider_user_id ?? enquiry.professional_user_id);
+  }
+  if (!providerUserId) return error("invalid-data", "A valid enquiry or accepted quotation is required.");
+
   if (data.idempotencyKey) {
     const { data: existing } = await supabase
       .from("crm_bookings")
@@ -541,7 +568,7 @@ export async function createCrmBooking(input: unknown): Promise<CrmResult<CrmBoo
   const { data: conflict } = await supabase
     .from("crm_bookings")
     .select("id")
-    .eq("provider_user_id", data.providerUserId)
+    .eq("provider_user_id", providerUserId)
     .eq("status", "confirmed")
     .lt("starts_at", data.endsAt)
     .gt("ends_at", data.startsAt)
@@ -549,13 +576,13 @@ export async function createCrmBooking(input: unknown): Promise<CrmResult<CrmBoo
     .maybeSingle();
   if (conflict) return error("illegal-transition", "The provider already has a confirmed booking in this time range.");
 
-  const referenceNumber = `BK-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpper}`;
+  const referenceNumber = `BK-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
   const { data: inserted, error: insertError } = await supabase
     .from("crm_bookings")
     .insert({
       reference_number: referenceNumber,
       customer_user_id: userId,
-      provider_user_id: data.providerUserId,
+      provider_user_id: providerUserId,
       enquiry_id: data.enquiryId ?? null,
       quotation_id: data.quotationId ?? null,
       booking_type: data.bookingType,
@@ -628,12 +655,7 @@ export async function updateCrmBooking(bookingId: string, input: unknown): Promi
       .maybeSingle();
     if (conflict) return error("illegal-transition", "The provider already has a confirmed booking in this time range.");
   }
-  const allowed =
-    (data.action === "confirm" && current.status === "requested")
-    || (data.action === "reject" && current.status === "requested")
-    || (data.action === "reschedule" && ["requested","confirmed"].includes(String(current.status)))
-    || (data.action === "complete" && current.status === "confirmed")
-    || (data.action === "cancel" && ["requested","confirmed","rescheduled"].includes(String(current.status)));
+  const allowed = isAllowedBookingTransition(String(current.status), data.action);
   if (!allowed) return error("illegal-transition", "This booking action is not valid in its current state.");
   if (data.action === "reject" && current.provider_user_id !== userId && !admin) {
     return error("forbidden", "Only the provider or administrator can reject a booking.");
@@ -701,9 +723,9 @@ export async function createCrmServiceOrder(input: unknown): Promise<CrmResult<C
   const validation = validateCreateCrmServiceOrder(input);
   if (!validation.ok) return error("invalid-data", "Please correct the service order.", validation.issues);
   const data = validation.data!;
-  if (data.providerUserId !== userId && !(await isAdministrator(supabase, userId))) {
-    return error("forbidden", "Only the provider or administrator can create a service order.");
-  }
+
+  let customerUserId: string | null = null;
+  let providerUserId: string | null = null;
   if (data.quotationId) {
     const { data: quotation } = await supabase
       .from("crm_quotations")
@@ -712,27 +734,44 @@ export async function createCrmServiceOrder(input: unknown): Promise<CrmResult<C
       .maybeSingle();
     if (!quotation) return error("not-found", "Quotation not found.");
     if (String(quotation.status) !== "accepted") return error("invalid-data", "Only accepted quotations may create service orders.");
-    if (String(quotation.customer_user_id) !== data.customerUserId || String(quotation.provider_user_id) !== data.providerUserId) {
-      return error("invalid-data", "Quotation customer or provider does not match the service order.");
-    }
+    customerUserId = String(quotation.customer_user_id);
+    providerUserId = String(quotation.provider_user_id);
+  }
+  if (data.enquiryId) {
+    const { data: enquiry } = await supabase
+      .from("service_enquiries")
+      .select("id,customer_user_id,professional_user_id,assigned_provider_user_id")
+      .eq("id", data.enquiryId)
+      .maybeSingle();
+    if (!enquiry) return error("not-found", "Enquiry not found.");
+    const enquiryCustomerId = String(enquiry.customer_user_id);
+    const enquiryProviderId = String(enquiry.assigned_provider_user_id ?? enquiry.professional_user_id);
+    if (customerUserId && customerUserId !== enquiryCustomerId) return error("invalid-data", "The enquiry and quotation belong to different customers.");
+    if (providerUserId && providerUserId !== enquiryProviderId) return error("invalid-data", "The enquiry and quotation belong to different professionals.");
+    customerUserId = enquiryCustomerId;
+    providerUserId = enquiryProviderId;
+  }
+  if (!customerUserId || !providerUserId) return error("invalid-data", "A valid enquiry or accepted quotation is required.");
+  if (providerUserId !== userId && !(await isAdministrator(supabase, userId))) {
+    return error("forbidden", "Only the provider or administrator can create a service order.");
   }
   if (data.idempotencyKey) {
     const { data: existing } = await supabase
       .from("crm_service_orders")
       .select("*")
-      .eq("customer_user_id", data.customerUserId)
-      .eq("provider_user_id", data.providerUserId)
+      .eq("customer_user_id", customerUserId)
+      .eq("provider_user_id", providerUserId)
       .eq("idempotency_key", data.idempotencyKey)
       .maybeSingle();
     if (existing) return { ok: true, data: mapServiceOrder(existing) };
   }
-  const referenceNumber = `SO-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpper}`;
+  const referenceNumber = `SO-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
   const { data: inserted, error: insertError } = await supabase
     .from("crm_service_orders")
     .insert({
       reference_number: referenceNumber,
-      customer_user_id: data.customerUserId,
-      provider_user_id: data.providerUserId,
+      customer_user_id: customerUserId,
+      provider_user_id: providerUserId,
       enquiry_id: data.enquiryId ?? null,
       quotation_id: data.quotationId ?? null,
       service_category: data.serviceCategory,
@@ -803,13 +842,7 @@ export async function updateCrmServiceOrder(orderId: string, input: unknown): Pr
   }
   const oldStatus = String(current.status);
   const nextStatus = data.status;
-  const allowed =
-    (oldStatus === "awaiting_confirmation" && ["confirmed","cancelled"].includes(nextStatus))
-    || (oldStatus === "confirmed" && ["scheduled","cancelled"].includes(nextStatus))
-    || (oldStatus === "scheduled" && ["in_progress","cancelled"].includes(nextStatus))
-    || (oldStatus === "in_progress" && ["awaiting_customer_approval","cancelled","disputed"].includes(nextStatus))
-    || (oldStatus === "awaiting_customer_approval" && ["completed","disputed"].includes(nextStatus))
-    || (oldStatus === "disputed" && ["completed","cancelled"].includes(nextStatus));
+  const allowed = isAllowedServiceOrderTransition(oldStatus, nextStatus);
   if (!allowed) return error("illegal-transition", "This service order status transition is not valid.");
   if (current.provider_user_id !== userId && current.assigned_user_id !== userId && !admin && ["confirmed","scheduled","in_progress","awaiting_customer_approval","disputed"].includes(nextStatus)) {
     return error("forbidden", "Only the provider or assigned personnel may progress this service order.");

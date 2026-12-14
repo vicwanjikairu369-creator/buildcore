@@ -93,7 +93,6 @@ export function BookingOrderWorkspace({ providerView }: { providerView: boolean 
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        providerUserId: form.get("providerUserId"),
         enquiryId: form.get("enquiryId") || undefined,
         quotationId: form.get("quotationId") || undefined,
         bookingType: form.get("bookingType"),
@@ -126,8 +125,6 @@ export function BookingOrderWorkspace({ providerView }: { providerView: boolean 
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        providerUserId: form.get("providerUserId"),
-        customerUserId: form.get("customerUserId"),
         quotationId: form.get("quotationId") || undefined,
         enquiryId: form.get("enquiryId") || undefined,
         serviceCategory: form.get("serviceCategory"),
@@ -187,7 +184,11 @@ export function BookingOrderWorkspace({ providerView }: { providerView: boolean 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Bookings & service orders</h2>
-          <p className="mt-1 text-sm text-[#65676B]">Confirm appointments and track real service delivery.</p>
+          <p className="mt-1 text-sm text-[#65676B]">
+            {providerView
+              ? "Confirm bookings, then move accepted service orders through scheduled work and completion approval."
+              : "Request appointments from accepted service engagements, then track delivery and approve completion."}
+          </p>
         </div>
         {(error || message) && <p role={error ? "alert" : "status"} className={`text-sm ${error ? "text-red-700" : "text-[#16A36A]"}`}>{error || message}</p>}
       </div>
@@ -209,13 +210,13 @@ export function BookingOrderWorkspace({ providerView }: { providerView: boolean 
             <h3 className="font-semibold">Bookings</h3>
             {!providerView && (
               <form onSubmit={createBooking} className="mt-3 grid gap-2 rounded-md border border-[#E4E7EC] p-3 sm:grid-cols-2">
-                <label className="grid gap-1 text-xs font-medium text-[#65676B]">Provider user ID<input name="providerUserId" required pattern="[0-9a-fA-F-]{36}" className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
                 <label className="grid gap-1 text-xs font-medium text-[#65676B]">Type<select name="bookingType" defaultValue="consultation" className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm"><option value="consultation">Consultation</option><option value="site_visit">Site visit</option><option value="property_viewing">Property viewing</option><option value="training">Training</option><option value="other">Other</option></select></label>
                 <label className="grid gap-1 text-xs font-medium text-[#65676B] sm:col-span-2">Title<input name="title" required maxLength={200} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
                 <label className="grid gap-1 text-xs font-medium text-[#65676B]">Start<input name="startsAt" type="datetime-local" required className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
                 <label className="grid gap-1 text-xs font-medium text-[#65676B]">End<input name="endsAt" type="datetime-local" required className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
                 <label className="grid gap-1 text-xs font-medium text-[#65676B]">Timezone<input name="timezone" defaultValue="UTC" maxLength={100} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
                 <label className="grid gap-1 text-xs font-medium text-[#65676B]">Enquiry ID (optional)<input name="enquiryId" pattern="[0-9a-fA-F-]*" className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
+                <label className="grid gap-1 text-xs font-medium text-[#65676B]">Accepted quotation ID (optional)<input name="quotationId" pattern="[0-9a-fA-F-]*" className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
                 <label className="grid gap-1 text-xs font-medium text-[#65676B] sm:col-span-2">Notes<textarea name="customerNotes" maxLength={3000} rows={2} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
                 <button className="w-fit rounded-md bg-[#0866FF] px-3 py-1 text-xs font-semibold text-white">Request booking</button>
               </form>
@@ -245,9 +246,8 @@ export function BookingOrderWorkspace({ providerView }: { providerView: boolean 
             <h3 className="font-semibold">Service orders</h3>
             {providerView && (
               <form onSubmit={createOrder} className="mt-3 grid gap-2 rounded-md border border-[#E4E7EC] p-3 sm:grid-cols-2">
-                <label className="grid gap-1 text-xs font-medium text-[#65676B]">Provider user ID<input name="providerUserId" required pattern="[0-9a-fA-F-]{36}" className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
-                <label className="grid gap-1 text-xs font-medium text-[#65676B]">Customer user ID<input name="customerUserId" required pattern="[0-9a-fA-F-]{36}" className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
                 <label className="grid gap-1 text-xs font-medium text-[#65676B]">Quotation ID (optional)<input name="quotationId" pattern="[0-9a-fA-F-]*" className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
+                <label className="grid gap-1 text-xs font-medium text-[#65676B]">Enquiry ID (optional)<input name="enquiryId" pattern="[0-9a-fA-F-]*" className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
                 <label className="grid gap-1 text-xs font-medium text-[#65676B]">Category<input name="serviceCategory" required maxLength={64} defaultValue="engineering" className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
                 <label className="grid gap-1 text-xs font-medium text-[#65676B] sm:col-span-2">Description<textarea name="description" required maxLength={5000} rows={2} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
                 <label className="grid gap-1 text-xs font-medium text-[#65676B]">Currency<input name="currency" required defaultValue="KES" maxLength={3} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>

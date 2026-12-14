@@ -247,7 +247,7 @@ export async function getOwnProfile(): Promise<ProfileResult> {
     .maybeSingle()
 
   if (error) {
-    return { status: 'error', message: error.message }
+    return { status: 'error', message: 'Profile data could not be loaded.' }
   }
   if (!data) {
     return { status: 'not_found' }
@@ -296,7 +296,7 @@ export async function getProfileById(userId: string): Promise<ProfileResult> {
       .eq('id', userId)
       .maybeSingle()
 
-    if (error) return { status: 'error', message: error.message }
+    if (error) return { status: 'error', message: 'Profile data could not be loaded.' }
     if (!data) return { status: 'not_found' }
     return { status: 'ok', profile: rowToProfile(data as ProfileRow) }
   }
@@ -315,7 +315,7 @@ export async function getProfileById(userId: string): Promise<ProfileResult> {
     if (error.code === 'PGRST116' || error.code === 'PGRST301') {
       return { status: 'forbidden' }
     }
-    return { status: 'error', message: error.message }
+    return { status: 'error', message: 'Profile data could not be loaded.' }
   }
 
   if (!data) {
@@ -427,7 +427,7 @@ export async function updateOwnProfile(
     .single()
 
   if (error) {
-    return { status: 'error', message: error.message }
+    return { status: 'error', message: 'Profile data could not be loaded.' }
   }
   if (!data) {
     return { status: 'not_found' }

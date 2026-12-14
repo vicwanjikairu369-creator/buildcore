@@ -443,11 +443,12 @@ export async function moderateAdminEntity(input: unknown): Promise<AdminMutation
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return { ok: false, code: 'unauthenticated', message: 'Authentication is required.' };
 
-  let table: 'marketplace_properties' | 'marketplace_courses' | 'marketplace_supplier_products' | 'professional_service_offerings';
+  let table: 'marketplace_properties' | 'marketplace_courses' | 'marketplace_supplier_products' | 'marketplace_suppliers' | 'professional_service_offerings';
   let statusColumn = 'status';
   if (validation.data.entity === 'property') table = 'marketplace_properties';
   else if (validation.data.entity === 'course') table = 'marketplace_courses';
   else if (validation.data.entity === 'supplier-product') table = 'marketplace_supplier_products';
+  else if (validation.data.entity === 'supplier') table = 'marketplace_suppliers';
   else {
     table = 'professional_service_offerings';
     statusColumn = 'publication_status';
@@ -468,6 +469,12 @@ export async function moderateAdminEntity(input: unknown): Promise<AdminMutation
   if (table === 'professional_service_offerings') {
     updateData.status_changed_at = new Date().toISOString();
     updateData.published_at = status === 'published' ? new Date().toISOString() : null;
+  }
+  if (table === 'marketplace_suppliers') {
+    updateData.verification_status =
+      status === 'published' ? 'verified'
+        : status === 'suspended' ? 'suspended'
+          : 'pending';
   }
   const { error } = await supabase.from(table).update(updateData).eq('id', validation.data.entityId);
   if (error) return { ok: false, code: 'database-error', message: 'The moderation decision could not be applied.' };

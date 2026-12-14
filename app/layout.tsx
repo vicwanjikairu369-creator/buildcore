@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { Inter, Inter_Tight } from "next/font/google";
 import "./globals.css";
 
 // ---------------------------------------------------------------------------
@@ -10,20 +9,6 @@ import "./globals.css";
 // JetBrains Mono and IBM Plex Sans Arabic are intentionally NOT loaded yet.
 // The CSS falls back to system mono / Arabic fonts until they are needed.
 // ---------------------------------------------------------------------------
-
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-inter",
-  display: "swap",
-});
-
-const interTight = Inter_Tight({
-  subsets: ["latin"],
-  weight: ["600"],
-  variable: "--font-inter-tight",
-  display: "swap",
-});
 
 // ---------------------------------------------------------------------------
 // Metadata
@@ -136,7 +121,7 @@ export default async function RootLayout({
   const locale = requestHeaders.get("x-buildcore-locale") ?? "en";
   const dir = locale === "ar" ? "rtl" : "ltr";
   return (
-    <html lang={locale} dir={dir} className={`${inter.variable} ${interTight.variable}`}>
+    <html lang={locale} dir={dir}>
       <body>{children}</body>
     </html>
   );

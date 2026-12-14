@@ -132,6 +132,14 @@ function zodFieldErrors(
   return out;
 }
 
+function configurationError(): Extract<AuthActionResult, { success: false }> {
+  return {
+    success: false,
+    code: "network_error",
+    message: "The authentication service is not configured. Please try again later.",
+  };
+}
+
 // -----------------------------------------------------------------------------
 // Registration
 // -----------------------------------------------------------------------------
@@ -161,7 +169,12 @@ export async function signUp(input: unknown): Promise<AuthActionResult> {
   }
 
   const { email, password, fullName } = parsed.data;
-  const supabase = createClient();
+  let supabase;
+  try {
+    supabase = createClient();
+  } catch {
+    return configurationError();
+  }
 
   // display_name is a *hint* for the signup trigger (File 116).
   // It is never used for authorization.
@@ -204,6 +217,29 @@ export async function signUp(input: unknown): Promise<AuthActionResult> {
     };
   }
 
+  if (!data.user) {
+    return {
+      success: false,
+      code: "unknown_error",
+      message:
+        "Account creation returned an incomplete session. Please log in or contact support.",
+    };
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("id", data.user.id)
+    .maybeSingle();
+  if (!profile) {
+    return {
+      success: false,
+      code: "unknown_error",
+      message:
+        "Your account was created, but profile setup did not complete. Please contact support.",
+    };
+  }
+
   return {
     success: true,
     message: "Account created and logged in.",
@@ -234,7 +270,12 @@ export async function signIn(input: unknown): Promise<AuthActionResult> {
     };
   }
 
-  const supabase = createClient();
+  let supabase;
+  try {
+    supabase = createClient();
+  } catch {
+    return configurationError();
+  }
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
 
   if (error) {
@@ -254,7 +295,12 @@ export async function signIn(input: unknown): Promise<AuthActionResult> {
  * Clears the session cookie. Idempotent — safe to call when already signed out.
  */
 export async function signOut(): Promise<AuthActionResult> {
-  const supabase = createClient();
+  let supabase;
+  try {
+    supabase = createClient();
+  } catch {
+    return configurationError();
+  }
   const { error } = await supabase.auth.signOut();
 
   if (error) {
@@ -293,7 +339,12 @@ export async function requestPasswordReset(
     };
   }
 
-  const supabase = createClient();
+  let supabase;
+  try {
+    supabase = createClient();
+  } catch {
+    return configurationError();
+  }
   const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
     redirectTo,
   });
@@ -341,7 +392,12 @@ export async function updatePassword(input: unknown): Promise<AuthActionResult> 
     };
   }
 
-  const supabase = createClient();
+  let supabase;
+  try {
+    supabase = createClient();
+  } catch {
+    return configurationError();
+  }
 
   // Guard: verify a session exists BEFORE calling updateUser.
   // Prevents a confusing "Auth session missing" error from Supabase

@@ -7,10 +7,11 @@ export const dynamic = "force-dynamic";
 export default async function AdminModerationPage() {
   await requireAdministrator();
   const supabase = await createClient();
-  const [properties, courses, suppliers, offerings] = await Promise.all([
+  const [properties, courses, suppliers, supplierProfiles, offerings] = await Promise.all([
     supabase.from("marketplace_properties").select("id,title,status,updated_at").order("updated_at", { ascending: false }).limit(50),
     supabase.from("marketplace_courses").select("id,title,status,updated_at").order("updated_at", { ascending: false }).limit(50),
     supabase.from("marketplace_supplier_products").select("id,title,status,updated_at").order("updated_at", { ascending: false }).limit(50),
+    supabase.from("marketplace_suppliers").select("id,company_name,status,verification_status,updated_at").order("updated_at", { ascending: false }).limit(50),
     supabase.from("professional_service_offerings").select("id,title,publication_status,updated_at").order("updated_at", { ascending: false }).limit(50),
   ]);
 
@@ -18,6 +19,7 @@ export default async function AdminModerationPage() {
     { title: "Properties", entity: "property" as const, data: properties.data ?? [], error: properties.error, statusKey: "status", allowSuspend: true },
     { title: "Courses", entity: "course" as const, data: courses.data ?? [], error: courses.error, statusKey: "status", allowSuspend: true },
     { title: "Supplier products", entity: "supplier-product" as const, data: suppliers.data ?? [], error: suppliers.error, statusKey: "status", allowSuspend: true },
+    { title: "Supplier profiles", entity: "supplier" as const, data: (supplierProfiles.data ?? []).map((row) => ({ ...row, title: row.company_name })), error: supplierProfiles.error, statusKey: "status", allowSuspend: true },
     { title: "Professional service offerings", entity: "service-offering" as const, data: offerings.data ?? [], error: offerings.error, statusKey: "publication_status", allowSuspend: false },
   ];
 
