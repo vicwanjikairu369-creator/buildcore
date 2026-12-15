@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { roleWorkspacePath, safeRedirectPath } from '@/lib/auth/redirects'
 import { getUserAuthorizationContext } from '@/lib/auth/get-user-context'
+import { resolveWorkspace } from '@/lib/auth/workspace-resolver'
+import { safeRedirectPath } from '@/lib/auth/redirects'
 
 // =============================================================================
 // BUILDCORE SOLUTIONS — Auth Callback Route Handler
@@ -11,20 +12,19 @@ import { getUserAuthorizationContext } from '@/lib/auth/get-user-context'
 //   after they click:
 //     - An email-confirmation link (signUp flow).
 //     - A password-recovery link (resetPasswordForEmail flow).
-//     - A magic-link (if enabled — future).
-//     - An OAuth redirect (if OAuth is added — future).
+//     - A Google OAuth redirect.
 //
 // Flow:
 //   1. Supabase redirects to /auth/callback?code=xxx&next=/some/path
 //   2. This handler exchanges `code` for a session via exchangeCodeForSession.
 //   3. Session cookies are set by @supabase/ssr on the response.
-//   4. User is redirected to `next` (validated) or the default (/).
+//   4. User is sent to their trusted workspace or validated continuation.
 //
 // Security:
 //   - `code` is never logged, never returned to the client.
 //   - `next` is validated as an origin-relative path — no open redirects.
 //   - Cookies are set via the SSR helper — no manual token storage.
-//   - No role information is added or inferred here.
+//   - Workspace roles are loaded from trusted server-side provisioning.
 // =============================================================================
 
 /**
@@ -49,8 +49,7 @@ export async function GET(request: NextRequest) {
 
   // Base URL for building redirects — respects proxies and custom domains.
   const baseUrl = url.origin
-  const defaultDestination = '/' // Homepage — safe fallback while no dashboard exists
-  const destination = safeRedirectPath(next) ?? defaultDestination
+  const safeNext = safeRedirectPath(next)
 
   // ---- Case 1: Supabase returned an error in the URL ----
   // (e.g. the email link expired, or the user cancelled an OAuth flow)
@@ -85,7 +84,20 @@ export async function GET(request: NextRequest) {
 
     const { data: authData } = await supabase.auth.getUser()
     if (authData.user) {
-      const metadata = authData.user.user_metadata as Record<string, unknown>
+      const metadata = authData.user.user_metadata
+      if (safeNext === '/onboarding/professional' && metadata.account_purpose !== 'professional') {
+        const { error: intentError } = await supabase.auth.updateUser({
+          data: { account_purpose: 'professional' },
+        })
+        if (intentError) {
+          console.error('[auth-callback] applicant intent could not be saved', {
+            code: intentError.code ?? 'unknown',
+          })
+          const errorUrl = new URL('/auth/error', baseUrl)
+          errorUrl.searchParams.set('reason', 'workspace_unavailable')
+          return NextResponse.redirect(errorUrl)
+        }
+      }
       const displayName =
         typeof metadata.full_name === 'string'
           ? metadata.full_name.trim()
@@ -115,17 +127,38 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Session cookies were set by @supabase/ssr via our server client.
-    if (safeRedirectPath(next) && destination !== '/') {
-      return NextResponse.redirect(new URL(destination, baseUrl))
+    if (safeNext === '/reset-password') {
+      return NextResponse.redirect(new URL(safeNext, baseUrl))
     }
 
     const context = await getUserAuthorizationContext()
-    if (context.status === 'authenticated') {
-      const workspace = roleWorkspacePath(context.roles) ?? '/onboarding/customer'
-      return NextResponse.redirect(new URL(workspace, baseUrl))
+    const resolution = resolveWorkspace(context)
+
+    if (resolution.status === 'error') {
+      console.error('[auth-callback] workspace resolution failed', {
+        reason: resolution.reason,
+      })
+      const errorUrl = new URL('/auth/error', baseUrl)
+      errorUrl.searchParams.set('reason', 'workspace_unavailable')
+      return NextResponse.redirect(errorUrl)
     }
-    return NextResponse.redirect(new URL('/onboarding/customer', baseUrl))
+    if (resolution.status === 'missing-profile') {
+      return NextResponse.redirect(new URL('/account/recovery', baseUrl))
+    }
+    if (resolution.status === 'unauthenticated') {
+      return NextResponse.redirect(new URL('/login', baseUrl))
+    }
+    if (resolution.status === 'restricted') {
+      return NextResponse.redirect(new URL(resolution.destination, baseUrl))
+    }
+
+    const continuation =
+      safeNext &&
+      safeNext !== '/' &&
+      !['/dashboard', '/professional', '/admin'].includes(safeNext)
+        ? safeNext
+        : resolution.destination
+    return NextResponse.redirect(new URL(continuation, baseUrl))
   } catch {
     // Unexpected infrastructure error (network, Supabase down, etc.).
     const errorUrl = new URL('/auth/error', baseUrl)

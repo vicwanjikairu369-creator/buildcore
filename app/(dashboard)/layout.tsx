@@ -2,13 +2,16 @@ import { redirect, forbidden } from "next/navigation";
 import { headers } from "next/headers";
 import {
   AuthServiceError,
+  EmailVerificationRequiredError,
   ForbiddenError,
   MissingProfileError,
+  RestrictedAccountError,
   UnauthenticatedError,
   requireAuth,
 } from "@/lib/auth/guard";
 import { createClient } from "@/lib/supabase/server";
 import { CustomerShell } from "@/components/dashboard/CustomerShell";
+import { WorkspaceRecovery } from "@/components/auth/WorkspaceRecovery";
 
 export const dynamic = "force-dynamic";
 
@@ -23,22 +26,24 @@ export default async function DashboardLayout({
       const pathname = (await headers()).get("x-buildcore-pathname") ?? "/dashboard";
       redirect(`/login?next=${encodeURIComponent(pathname)}`);
     }
-    if (error instanceof ForbiddenError || error instanceof MissingProfileError) {
+    if (error instanceof EmailVerificationRequiredError) {
+      redirect("/verify-email");
+    }
+    if (error instanceof RestrictedAccountError) {
+      redirect("/account/restricted");
+    }
+    if (error instanceof MissingProfileError) {
+      redirect("/account/recovery");
+    }
+    if (error instanceof ForbiddenError) {
       forbidden();
     }
     if (error instanceof AuthServiceError) {
       return (
-        <main className="grid min-h-[50vh] place-items-center px-4 py-12">
-          <section
-            role="alert"
-            className="w-full max-w-md rounded-md border border-[#E4E7EC] bg-white p-6 text-center"
-          >
-            <h1 className="text-xl font-semibold">Workspace unavailable</h1>
-            <p className="mt-2 text-sm text-grey-medium">
-              Your account could not be verified. Please try again.
-            </p>
-          </section>
-        </main>
+        <WorkspaceRecovery
+          title="Workspace temporarily unavailable"
+          message="We could not verify your account details. Your access has not been changed. Contact support if this continues."
+        />
       );
     }
     throw error;

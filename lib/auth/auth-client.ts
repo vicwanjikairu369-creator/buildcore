@@ -9,10 +9,9 @@
 //   - Structured result types (never throws raw Supabase errors)
 //   - Safe error messages (never leaks provider internals)
 //
+// The database trigger provisions ordinary customer access. Professional and
+// administrator roles remain trusted review assignments.
 // It does NOT:
-//   - Assign roles. Supabase creates the auth user; File 116's DB
-//     trigger (`handle_new_user`) creates the profile with zero roles.
-//     Roles are assigned by trusted server-side flows only.
 //   - Verify authorization. Successful login ≠ authorized user.
 //   - Store passwords. Passwords go straight to Supabase Auth.
 // =============================================================================
@@ -154,8 +153,8 @@ function configurationError(): Extract<AuthActionResult, { success: false }> {
  *     immediately. This function does not assume either behavior — the
  *     caller checks `supabase.auth.getSession()` or awaits
  *     `onAuthStateChange` if auto-login is desired.
- *   - NO role is assigned. `handle_new_user` (File 116) creates the profile.
- *     Roles must be granted separately by trusted server-side flows.
+ *   - The database trigger creates the profile and ordinary customer role.
+ *     Professional and administrator roles are never assigned here.
  */
 export async function signUp(input: unknown): Promise<AuthActionResult> {
   const parsed = RegisterSchema.safeParse(input);
@@ -186,9 +185,7 @@ export async function signUp(input: unknown): Promise<AuthActionResult> {
         display_name: fullName,
         account_purpose: accountPurpose,
       },
-      // No emailRedirectTo — Supabase will use the project's default
-      // Site URL from the dashboard. Override here per-environment if
-      // you later need to route to /auth/callback.
+      emailRedirectTo: `${window.location.origin}/auth/callback`,
     },
   });
 
@@ -227,17 +224,15 @@ export async function signUp(input: unknown): Promise<AuthActionResult> {
     };
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id")
-    .eq("id", data.user.id)
-    .maybeSingle();
-  if (!profile) {
+  const { error: provisioningError } = await supabase.rpc(
+    "ensure_current_user_provisioned"
+  );
+  if (provisioningError) {
     return {
       success: false,
       code: "unknown_error",
       message:
-        "Your account was created, but profile setup did not complete. Please contact support.",
+        "Your account was created, but account setup could not be completed. Please contact support.",
     };
   }
 
@@ -285,6 +280,38 @@ export async function signIn(input: unknown): Promise<AuthActionResult> {
   }
 
   return { success: true };
+}
+
+export async function resendSignupConfirmation(email: string): Promise<AuthActionResult> {
+  const parsed = PasswordRecoverySchema.safeParse({ email });
+  if (!parsed.success) {
+    return {
+      success: false,
+      code: "validation_error",
+      message: "A valid email address is required.",
+    };
+  }
+
+  let supabase;
+  try {
+    supabase = createClient();
+  } catch {
+    return configurationError();
+  }
+
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email: parsed.data.email,
+    options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+  });
+  if (error) {
+    const { code, message } = classifyAuthError(error);
+    return { success: false, code, message };
+  }
+  return {
+    success: true,
+    message: "If the address still needs verification, a new confirmation email has been sent.",
+  };
 }
 
 export async function signInWithGoogle(

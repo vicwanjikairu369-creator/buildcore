@@ -1,8 +1,9 @@
 import { forbidden, redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { requireAdministrator, UnauthenticatedError, ForbiddenError, MissingProfileError } from "@/lib/auth/guard";
+import { requireAdministrator, UnauthenticatedError, ForbiddenError, MissingProfileError, RestrictedAccountError, EmailVerificationRequiredError } from "@/lib/auth/guard";
 import { createClient } from "@/lib/supabase/server";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { WorkspaceRecovery } from "@/components/auth/WorkspaceRecovery";
 
 export const dynamic = "force-dynamic";
 
@@ -15,10 +16,24 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       const pathname = (await headers()).get("x-buildcore-pathname") ?? "/admin";
       redirect(`/login?next=${encodeURIComponent(pathname)}`);
     }
-    if (error instanceof ForbiddenError || error instanceof MissingProfileError) {
+    if (error instanceof EmailVerificationRequiredError) {
+      redirect("/verify-email");
+    }
+    if (error instanceof RestrictedAccountError) {
+      redirect("/account/restricted");
+    }
+    if (error instanceof MissingProfileError) {
+      redirect("/account/recovery");
+    }
+    if (error instanceof ForbiddenError) {
       forbidden();
     }
-    return <AccessUnavailable />;
+    return (
+      <WorkspaceRecovery
+        title="Admin workspace temporarily unavailable"
+        message="We could not verify your account details. Administrator access has not been changed. Contact support if this continues."
+      />
+    );
   }
 
   const supabase = await createClient();
@@ -48,16 +63,5 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     >
       {children}
     </AdminShell>
-  );
-}
-
-function AccessUnavailable() {
-  return (
-    <main className="min-h-screen grid place-items-center bg-[#F2F4F7] px-4">
-      <section className="w-full max-w-md border border-[#E4E6EB] bg-white p-6 text-center">
-        <h1 className="text-xl font-semibold text-[#171717]">Access could not be verified</h1>
-        <p className="mt-2 text-sm text-[#65676B]">The authentication service is unavailable. Please try again.</p>
-      </section>
-    </main>
   );
 }

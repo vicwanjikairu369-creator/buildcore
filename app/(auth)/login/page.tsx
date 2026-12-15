@@ -80,10 +80,29 @@ function LoginPageContent() {
       } else {
         try {
           const response = await fetch("/api/auth/workspace", { cache: "no-store" });
-          const payload = await response.json() as { ok?: boolean; data?: { destination?: string } };
-          router.push(payload.ok && payload.data?.destination ? payload.data.destination : "/dashboard");
+          const payload = await response.json() as {
+            ok?: boolean;
+            code?: string;
+            data?: { destination?: string };
+          };
+          if (payload.data?.destination && (response.ok || payload.code === "account_restricted" || payload.code === "account_setup_required")) {
+            router.push(payload.data.destination);
+          } else {
+            const message = payload.code === "workspace_unavailable"
+              ? "Your account is signed in, but workspace details are temporarily unavailable. Contact support if this continues."
+              : payload.code === "unauthenticated"
+                ? "Your session could not be established. Please sign in again."
+                : "We could not resolve your workspace. Contact support for help.";
+            setState({ kind: "error", message, fieldErrors: {} });
+            return;
+          }
         } catch {
-          router.push("/dashboard");
+          setState({
+            kind: "error",
+            message: "Your account is signed in, but workspace details could not be loaded. Please try again later or contact support.",
+            fieldErrors: {},
+          });
+          return;
         }
       }
       router.refresh();

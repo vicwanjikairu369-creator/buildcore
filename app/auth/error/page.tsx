@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { WorkspaceRecovery } from "@/components/auth/WorkspaceRecovery";
 
 const ERROR_MESSAGES: Record<string, string> = {
   missing_code: "The authentication link is incomplete or invalid.",
   exchange_failed: "The authentication link is invalid or has expired.",
   unexpected: "Authentication is temporarily unavailable. Please try again.",
+  workspace_unavailable: "Your session was accepted, but account setup could not be completed. Contact support for help.",
 };
 
 export default async function AuthErrorPage({
@@ -12,6 +14,14 @@ export default async function AuthErrorPage({
   searchParams: Promise<{ reason?: string }>;
 }) {
   const { reason } = await searchParams;
+  if (reason === "workspace_unavailable") {
+    return (
+      <WorkspaceRecovery
+        title="Account setup needs attention"
+        message="Your session was accepted, but account setup could not be completed. Contact support for help."
+      />
+    );
+  }
   const message =
     reason && Object.hasOwn(ERROR_MESSAGES, reason)
       ? ERROR_MESSAGES[reason]

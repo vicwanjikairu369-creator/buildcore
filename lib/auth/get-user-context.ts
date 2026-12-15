@@ -50,6 +50,9 @@ export interface AuthenticatedUserContext {
   status: 'authenticated'
   userId: string
   email: string | null
+  emailVerified: boolean
+  accountPurpose: 'customer' | 'professional' | 'exploring' | null
+  restrictionCode: string | null
   profile: UserProfile
   roles: readonly UserRole[]
   permissions: readonly Permission[]
@@ -101,11 +104,13 @@ export type UserContextResult =
  *   - No session → `unauthenticated`.
  *   - Session but no profile → `missing-profile` (never fabricates one).
  *   - DB failure → `error` (never throws, so callers can render).
+ *   - Authenticated account → run the idempotent customer-only repair RPC
+ *     before reading profile and role rows.
  *
  * Does NOT:
  *   - Trust any user-supplied IDs or roles.
- *   - Assign default roles.
  *   - Grant administrator.
+ *   - Grant professional approval.
  *   - Trust client-supplied roles or permissions.
  */
 export async function getUserAuthorizationContext(): Promise<UserContextResult> {
@@ -141,6 +146,27 @@ export async function getUserAuthorizationContext(): Promise<UserContextResult> 
 
   const userId = authData.user.id
   const email = authData.user.email ?? null
+  const metadata = authData.user.user_metadata
+  const accountPurpose =
+    metadata?.account_purpose === 'customer' ||
+    metadata?.account_purpose === 'professional' ||
+    metadata?.account_purpose === 'exploring'
+      ? metadata.account_purpose
+      : null
+
+  // The function derives the account id from auth.uid() and can only add the
+  // ordinary customer role. It repairs profiles/roles created before the
+  // provisioning trigger was installed; no browser-supplied role is accepted.
+  const { error: provisioningError } = await supabase.rpc(
+    'ensure_current_user_provisioned'
+  )
+  if (provisioningError) {
+    return {
+      status: 'error',
+      reason: 'database-error',
+      message: `Account provisioning failed: ${provisioningError.message}`,
+    }
+  }
 
   // ---- 2. Load profile ----
   const { data: profileRow, error: profileError } = await supabase
@@ -196,6 +222,20 @@ export async function getUserAuthorizationContext(): Promise<UserContextResult> 
     }
   }
 
+  const { data: restriction, error: restrictionError } = await supabase
+    .from('account_restrictions')
+    .select('reason_code')
+    .eq('user_id', userId)
+    .maybeSingle()
+
+  if (restrictionError) {
+    return {
+      status: 'error',
+      reason: 'database-error',
+      message: `Account restriction load failed: ${restrictionError.message}`,
+    }
+  }
+
   // normalizeRoles validates each value against UserRole and drops
   // invalid ones. This is defensive: if the DB somehow contains a role
   // not yet in lib/auth/roles.ts (schema drift), we drop it rather than
@@ -217,6 +257,9 @@ export async function getUserAuthorizationContext(): Promise<UserContextResult> 
     status: 'authenticated',
     userId,
     email,
+    emailVerified: !email || Boolean(authData.user.email_confirmed_at),
+    accountPurpose,
+    restrictionCode: restriction?.reason_code ?? null,
     profile,
     roles,
     permissions,

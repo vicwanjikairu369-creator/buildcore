@@ -63,11 +63,32 @@ export class MissingProfileError extends Error {
 }
 
 export class ForbiddenError extends Error {
-  readonly code = 'forbidden' as const
+  readonly code: string = 'forbidden'
   constructor(message = 'You do not have permission to perform this action.') {
     super(message)
     this.name = 'ForbiddenError'
   }
+}
+
+export class RestrictedAccountError extends ForbiddenError {
+  readonly code = 'account-restricted' as const
+  constructor() {
+    super('This account is currently restricted.')
+    this.name = 'RestrictedAccountError'
+  }
+}
+
+export class EmailVerificationRequiredError extends ForbiddenError {
+  readonly code = 'email-verification-required' as const
+  constructor() {
+    super('Email verification is required.')
+    this.name = 'EmailVerificationRequiredError'
+  }
+}
+
+function assertAccountEligible(context: AuthenticatedUserContext): void {
+  if (context.restrictionCode) throw new RestrictedAccountError()
+  if (!context.emailVerified) throw new EmailVerificationRequiredError()
 }
 
 /**
@@ -138,7 +159,9 @@ async function loadContextOrThrow(): Promise<AuthenticatedUserContext> {
  *   - AuthServiceError       (auth/db infrastructure failure)
  */
 export async function requireAuth(): Promise<AuthenticatedUserContext> {
-  return loadContextOrThrow()
+  const context = await loadContextOrThrow()
+  assertAccountEligible(context)
+  return context
 }
 
 // -----------------------------------------------------------------------------
@@ -156,6 +179,7 @@ export async function requireRole(
   role: UserRole
 ): Promise<AuthenticatedUserContext> {
   const ctx = await loadContextOrThrow()
+  assertAccountEligible(ctx)
   if (!hasRole(ctx.authContext, role)) {
     throw new ForbiddenError(`Requires role: ${role}`)
   }
@@ -169,6 +193,7 @@ export async function requireAnyRole(
   roles: readonly UserRole[]
 ): Promise<AuthenticatedUserContext> {
   const ctx = await loadContextOrThrow()
+  assertAccountEligible(ctx)
   if (!hasAnyRole(ctx.authContext, roles)) {
     throw new ForbiddenError(`Requires one of: ${roles.join(', ')}`)
   }
@@ -185,6 +210,7 @@ export async function requireAllRoles(
   roles: readonly UserRole[]
 ): Promise<AuthenticatedUserContext> {
   const ctx = await loadContextOrThrow()
+  assertAccountEligible(ctx)
   if (!hasAllRoles(ctx.authContext, roles)) {
     throw new ForbiddenError(`Requires all roles: ${roles.join(', ')}`)
   }
@@ -221,6 +247,7 @@ export async function requirePermission(
   permission: Permission
 ): Promise<AuthenticatedUserContext> {
   const ctx = await loadContextOrThrow()
+  assertAccountEligible(ctx)
   ensurePermissionsResolved(ctx)
   if (!hasPermission(ctx.authContext, permission)) {
     throw new ForbiddenError(`Requires permission: ${permission}`)
@@ -235,6 +262,7 @@ export async function requireAnyPermission(
   permissions: readonly Permission[]
 ): Promise<AuthenticatedUserContext> {
   const ctx = await loadContextOrThrow()
+  assertAccountEligible(ctx)
   ensurePermissionsResolved(ctx)
   if (!hasAnyPermission(ctx.authContext, permissions)) {
     throw new ForbiddenError(
@@ -251,6 +279,7 @@ export async function requireAllPermissions(
   permissions: readonly Permission[]
 ): Promise<AuthenticatedUserContext> {
   const ctx = await loadContextOrThrow()
+  assertAccountEligible(ctx)
   ensurePermissionsResolved(ctx)
   if (!hasAllPermissions(ctx.authContext, permissions)) {
     throw new ForbiddenError(
@@ -277,6 +306,7 @@ export async function can(
 ): Promise<boolean> {
   const result = await getUserAuthorizationContext()
   if (result.status !== 'authenticated') return false
+  if (result.restrictionCode || !result.emailVerified) return false
   if ('role' in check) {
     return hasRole(result.authContext, check.role)
   }

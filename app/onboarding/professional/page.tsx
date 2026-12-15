@@ -1,10 +1,23 @@
 import Link from "next/link";
-import { requireAuth } from "@/lib/auth/guard";
+import { redirect } from "next/navigation";
+import { requireAuth, AuthServiceError, EmailVerificationRequiredError, MissingProfileError, RestrictedAccountError, UnauthenticatedError } from "@/lib/auth/guard";
+import { WorkspaceRecovery } from "@/components/auth/WorkspaceRecovery";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProfessionalOnboardingPage() {
-  await requireAuth();
+  try {
+    await requireAuth();
+  } catch (error) {
+    if (error instanceof UnauthenticatedError) redirect("/login?next=%2Fonboarding%2Fprofessional");
+    if (error instanceof EmailVerificationRequiredError) redirect("/verify-email");
+    if (error instanceof RestrictedAccountError) redirect("/account/restricted");
+    if (error instanceof MissingProfileError) redirect("/account/recovery");
+    if (error instanceof AuthServiceError) {
+      return <WorkspaceRecovery title="Professional onboarding unavailable" message="We could not load your account details. Contact support if this continues." />;
+    }
+    throw error;
+  }
 
   return (
     <main className="min-h-[65vh] bg-[#F2F4F7] px-4 py-12">
@@ -24,14 +37,14 @@ export default async function ProfessionalOnboardingPage() {
           <Link href="/settings/profile" className="rounded-[6px] border border-[#E4E7EC] p-4 text-sm font-medium text-[#171717] hover:border-[#0866FF]">
             Complete professional profile
           </Link>
-          <Link href="/professional/credentials" className="rounded-[6px] border border-[#E4E7EC] p-4 text-sm font-medium text-[#171717] hover:border-[#0866FF]">
+          <Link href="/onboarding/professional/credentials" className="rounded-[6px] border border-[#E4E7EC] p-4 text-sm font-medium text-[#171717] hover:border-[#0866FF]">
             Submit credentials
           </Link>
-          <Link href="/professional/portfolio" className="rounded-[6px] border border-[#E4E7EC] p-4 text-sm font-medium text-[#171717] hover:border-[#0866FF]">
+          <Link href="/onboarding/professional/portfolio" className="rounded-[6px] border border-[#E4E7EC] p-4 text-sm font-medium text-[#171717] hover:border-[#0866FF]">
             Add portfolio work
           </Link>
-          <Link href="/professional" className="rounded-[6px] border border-[#E4E7EC] p-4 text-sm font-medium text-[#171717] hover:border-[#0866FF]">
-            View professional workspace
+          <Link href="/dashboard" className="rounded-[6px] border border-[#E4E7EC] p-4 text-sm font-medium text-[#171717] hover:border-[#0866FF]">
+            Open customer workspace
           </Link>
         </div>
 

@@ -18,6 +18,17 @@ filenames follow the Supabase CLI timestamp convention
 | `20261201115800` | `professional_service_offerings.sql` | Offerings, public discovery view, enquiry snapshot, and offering FK |
 | `20261201115900` | `enquiry_notes_and_notifications.sql` | Private notes and database-triggered enquiry notifications |
 | `20261201120000` | `notification_read_permissions.sql` | Restrict notification clients to updating `read_at` |
+| `20261215130000` | `account_provisioning_workspace_resolution.sql` | Idempotent customer provisioning, repair for existing accounts, and restricted-account records |
+
+The account-provisioning migration changes the auth-user trigger to create an
+ordinary customer role alongside the profile, adds an authenticated
+`ensure_current_user_provisioned()` repair RPC, and backfills existing profiles
+that have no role assignment. Professional and administrator roles are not
+granted by public registration. The migration also adds an RLS-protected
+account-restriction table used by workspace authorization. It is forward-only
+and must be reviewed and applied to the intended database before deploying
+application code that calls the new RPC or table; it has not been applied
+remotely.
 
 The offerings migration intentionally follows the enquiry migration: the
 enquiry migration creates the table without assuming its referenced relation
@@ -56,6 +67,11 @@ The application Supabase clients require these environment-variable names in
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+
+Email signup confirmation links explicitly return through `/auth/callback`.
+Add the local and production callback URLs to the Supabase Auth redirect URL
+allowlist, and configure the Google provider callback URL in Supabase before
+testing those external flows.
 
 ## Remote initialization — only after project verification and approval
 

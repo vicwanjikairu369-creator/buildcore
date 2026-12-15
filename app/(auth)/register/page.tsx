@@ -16,7 +16,7 @@ import type { RegisterInput } from "@/lib/validations/auth";
 //   - Validates via File 119 (RegisterSchema) — executed inside signUp().
 //   - Calls File 120's signUp() — never touches Supabase directly.
 //   - On success with email confirmation: shows "check your email" state.
-//   - On success without confirmation: redirects to "/".
+//   - On success without confirmation: routes the user to the selected onboarding flow.
 //   - Never assigns roles. Never trusts client-side role input.
 //
 // Palette: white / black / blue / grey-light / grey-medium / green / amber.
