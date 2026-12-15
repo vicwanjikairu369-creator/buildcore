@@ -89,7 +89,7 @@ export function KeyValueList({
     <dl
       className={`grid ${COLUMN_MAP[columns]} gap-x-6 ${dividers ? "divide-y divide-[#E4E6EB]" : ""} ${className}`}
     >
-      {visibleItems.map((item, index) => {
+      {visibleItems.map((item) => {
         const key = item.key ?? item.label;
         const valueIsEmpty = isEmpty(item.value);
         const valueContent = valueIsEmpty ? (

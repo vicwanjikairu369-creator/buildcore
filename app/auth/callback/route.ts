@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { safeRedirectPath } from '@/lib/auth/redirects'
+import { roleWorkspacePath, safeRedirectPath } from '@/lib/auth/redirects'
+import { getUserAuthorizationContext } from '@/lib/auth/get-user-context'
 
 // =============================================================================
 // BUILDCORE SOLUTIONS — Auth Callback Route Handler
@@ -82,9 +83,49 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(errorUrl)
     }
 
+    const { data: authData } = await supabase.auth.getUser()
+    if (authData.user) {
+      const metadata = authData.user.user_metadata as Record<string, unknown>
+      const displayName =
+        typeof metadata.full_name === 'string'
+          ? metadata.full_name.trim()
+          : typeof metadata.name === 'string'
+            ? metadata.name.trim()
+            : ''
+      const avatarUrl =
+        typeof metadata.avatar_url === 'string'
+          ? metadata.avatar_url
+          : typeof metadata.picture === 'string'
+            ? metadata.picture
+            : null
+      if (displayName || avatarUrl) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('display_name')
+          .eq('id', authData.user.id)
+          .maybeSingle()
+        const updates: Record<string, unknown> = {}
+        if (displayName && (!profile?.display_name || String(profile.display_name).trim().length === 0)) {
+          updates.display_name = displayName.slice(0, 120)
+        }
+        if (avatarUrl) updates.avatar_url = avatarUrl
+        if (Object.keys(updates).length > 0) {
+          await supabase.from('profiles').update(updates).eq('id', authData.user.id)
+        }
+      }
+    }
+
     // Session cookies were set by @supabase/ssr via our server client.
-    // Redirect to the (validated) destination.
-    return NextResponse.redirect(new URL(destination, baseUrl))
+    if (safeRedirectPath(next) && destination !== '/') {
+      return NextResponse.redirect(new URL(destination, baseUrl))
+    }
+
+    const context = await getUserAuthorizationContext()
+    if (context.status === 'authenticated') {
+      const workspace = roleWorkspacePath(context.roles) ?? '/onboarding/customer'
+      return NextResponse.redirect(new URL(workspace, baseUrl))
+    }
+    return NextResponse.redirect(new URL('/onboarding/customer', baseUrl))
   } catch {
     // Unexpected infrastructure error (network, Supabase down, etc.).
     const errorUrl = new URL('/auth/error', baseUrl)

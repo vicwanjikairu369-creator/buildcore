@@ -1,12 +1,11 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { X, ChevronDown, Filter } from "lucide-react";
 
 import {
   type DiscoveryCategory,
-  type DiscoverySortOption,
 } from "@/features/discovery/types";
 import {
   DISCOVERY_FILTERS_BY_CATEGORY,
@@ -242,6 +241,26 @@ function FilterControl({ filter, currentValue, onChange, options, disabled }: Fi
             </button>
           )}
         </div>
+      </div>
+    );
+  }
+
+  if (filter.type === "date") {
+    return (
+      <div className="space-y-3">
+        <label htmlFor={`filter-${filter.key}`} className="text-sm font-medium text-[#171717]">
+          {filter.label}
+        </label>
+        <Input
+          id={`filter-${filter.key}`}
+          type="date"
+          value={currentValue || ""}
+          onChange={(e) => onChange(e.target.value || null)}
+          disabled={disabled}
+        />
+        {filter.description && (
+          <p className="text-xs text-[#65676B]">{filter.description}</p>
+        )}
       </div>
     );
   }

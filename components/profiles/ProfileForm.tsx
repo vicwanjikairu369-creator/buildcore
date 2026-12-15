@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import type { UserProfile, ProfileVisibility } from "@/lib/profiles/profile-types";
+import type { UserProfile } from "@/lib/profiles/profile-types";
 import { localeNames, locales } from "@/lib/i18n/locales";
 
 // =============================================================================

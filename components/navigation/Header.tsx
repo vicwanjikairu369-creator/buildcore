@@ -22,12 +22,6 @@ type Division = {
   description: string;
 };
 
-type Language = {
-  code: string;
-  label: string;
-  available: boolean;
-};
-
 // -----------------------------------------------------------------------------
 // Divisions — public landing pages use these stable slugs.
 // -----------------------------------------------------------------------------
@@ -40,19 +34,6 @@ const DIVISIONS: readonly Division[] = [
   { name: "Digital Solutions", href: "/divisions/digital", description: "Websites, automation and digital transformation" },
   { name: "Academy", href: "/divisions/academy", description: "AutoCAD, Revit, BIM and technical training" },
   { name: "EngiConnect", href: "/divisions/engiconnect", description: "Verified professional network and discovery" },
-];
-
-// -----------------------------------------------------------------------------
-// Languages — only languages with tested coverage are listed.
-// See docs/DESIGN_SYSTEM.md §10.5. Additional languages appear when translated.
-// -----------------------------------------------------------------------------
-const LANGUAGES: readonly Language[] = [
-  { code: "en", label: "English", available: true },
-  { code: "sw", label: "Kiswahili", available: true },
-  { code: "fr", label: "Français", available: true },
-  { code: "ar", label: "العربية", available: true },
-  { code: "pt", label: "Português", available: true },
-  { code: "es", label: "Español", available: true },
 ];
 
 // -----------------------------------------------------------------------------

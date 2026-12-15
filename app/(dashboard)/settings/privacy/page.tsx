@@ -238,6 +238,19 @@ export default function PrivacySettingsPage() {
       {/* ============================================================ */}
       <Section title="Data & privacy preferences">
         <div className="space-y-3">
+          <div className="rounded-[4px] border border-[#E4E7EC] p-3">
+            <p className="text-[13px] font-medium text-black">Cookie preferences</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-[#65676B]">
+              Manage necessary and optional cookie categories. Optional analytics and marketing categories are not enabled.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event("buildcore-open-cookie-preferences"))}
+              className="mt-3 h-9 rounded-[4px] border border-[#C9CDD3] px-3 text-[13px] font-medium text-[#171717]"
+            >
+              Open cookie preferences
+            </button>
+          </div>
           <PlannedItem
             title="Download my data"
             description="Export a copy of your profile, account information, and communication history. This feature is not yet available."

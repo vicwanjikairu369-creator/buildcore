@@ -61,6 +61,7 @@ export type FilterType =
   | "multiselect"   // multi-select (checkbox list or token input)
   | "boolean"       // checkbox / toggle
   | "number-range"  // min/max numeric inputs
+  | "date"          // single ISO date
   | "date-range"    // start/end date inputs
   | "location";     // location keyword or structured picker
 
@@ -125,7 +126,7 @@ const CREATED_AFTER_FILTER: FilterDefinition = {
   key: "createdAfter",
   label: "Added since",
   description: "Only show listings created after this date.",
-  type: "date-range",
+  type: "date",
 };
 
 // =============================================================================
@@ -136,6 +137,7 @@ const CREATED_AFTER_FILTER: FilterDefinition = {
 
 const SERVICE_FILTERS: readonly FilterDefinition[] = [
   LOCATION_FILTER,
+  CREATED_AFTER_FILTER,
   {
     key: "division",
     label: "Division",
@@ -166,6 +168,7 @@ const SERVICE_FILTERS: readonly FilterDefinition[] = [
 
 const PROFESSIONAL_FILTERS: readonly FilterDefinition[] = [
   LOCATION_FILTER,
+  CREATED_AFTER_FILTER,
   {
     key: "verified",
     label: "Verified only",
@@ -188,6 +191,7 @@ const PROFESSIONAL_FILTERS: readonly FilterDefinition[] = [
 
 const SUPPLIER_FILTERS: readonly FilterDefinition[] = [
   LOCATION_FILTER,
+  CREATED_AFTER_FILTER,
   {
     key: "supplyCategories",
     label: "Supply category",
@@ -208,6 +212,7 @@ const SUPPLIER_FILTERS: readonly FilterDefinition[] = [
 
 const PROPERTY_FILTERS: readonly FilterDefinition[] = [
   LOCATION_FILTER,
+  CREATED_AFTER_FILTER,
   {
     key: "propertyType",
     label: "Property type",
@@ -268,6 +273,7 @@ const PROPERTY_FILTERS: readonly FilterDefinition[] = [
 
 const PROJECT_FILTERS: readonly FilterDefinition[] = [
   LOCATION_FILTER,
+  CREATED_AFTER_FILTER,
   {
     key: "division",
     label: "Division",
@@ -298,6 +304,7 @@ const PROJECT_FILTERS: readonly FilterDefinition[] = [
 
 const COURSE_FILTERS: readonly FilterDefinition[] = [
   LOCATION_FILTER,
+  CREATED_AFTER_FILTER,
   {
     key: "format",
     label: "Format",
@@ -325,6 +332,7 @@ const COURSE_FILTERS: readonly FilterDefinition[] = [
 
 const DIGITAL_SOLUTION_FILTERS: readonly FilterDefinition[] = [
   LOCATION_FILTER,
+  CREATED_AFTER_FILTER,
   {
     key: "solutionType",
     label: "Solution type",

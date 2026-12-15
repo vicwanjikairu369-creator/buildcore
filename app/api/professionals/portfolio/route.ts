@@ -28,7 +28,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
   createPortfolioEntry,
-  getPortfolioCollection,
   getPublicPortfolioSummaries,
   type PortfolioServiceResult,
   type PortfolioServiceError,

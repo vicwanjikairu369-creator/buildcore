@@ -31,8 +31,6 @@ import type {
   CreateServiceEnquiryNoteInput,
   CustomerCancelEnquiryInput,
   EnquiryStatus,
-  EnquiryFilters,
-  EnquiryPagination,
   EnquiryListQuery,
 } from "./service-enquiry-types";
 import {

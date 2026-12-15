@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useId } from "react";
+import React, { useState, useMemo } from "react";
 import { Combobox, ComboboxOption } from "./Combobox";
 import { MultiSelect, MultiSelectOption } from "./MultiSelect";
 import { Drawer } from "./Drawer";
@@ -60,7 +60,6 @@ export function FilterBar({
   // Local staged values used if `onApply` is provided
   const [stagedValues, setStagedValues] = useState<FilterValues>(values);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
-  const uniqueId = useId();
 
   const isStagedMode = !!onApply;
   const activeValues = isStagedMode ? stagedValues : values;

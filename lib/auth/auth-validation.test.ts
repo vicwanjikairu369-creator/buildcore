@@ -5,6 +5,7 @@ import {
   PasswordResetSchema,
   RegisterSchema,
 } from "@/lib/validations/auth";
+import { roleWorkspacePath, safeRedirectPath } from "@/lib/auth/redirects";
 
 describe("authentication validation", () => {
   it("accepts a valid registration and rejects mismatched passwords", () => {
@@ -25,6 +26,26 @@ describe("authentication validation", () => {
       acceptTerms: true,
     });
     expect(mismatch.success).toBe(false);
+  });
+
+  it("accepts account purpose without allowing role elevation", () => {
+    expect(RegisterSchema.safeParse({
+      fullName: "Professional User",
+      email: "professional@example.com",
+      password: "correct-horse",
+      confirmPassword: "correct-horse",
+      acceptTerms: true,
+      accountPurpose: "professional",
+    }).success).toBe(true);
+
+    expect(RegisterSchema.safeParse({
+      fullName: "Professional User",
+      email: "professional@example.com",
+      password: "correct-horse",
+      confirmPassword: "correct-horse",
+      acceptTerms: true,
+      accountPurpose: "administrator",
+    }).success).toBe(false);
   });
 
   it("accepts login credentials and rejects malformed email", () => {
@@ -70,5 +91,14 @@ describe("authentication validation", () => {
     expect(PasswordRecoverySchema.safeParse({
       email: "invalid",
     }).success).toBe(false);
+  });
+
+  it("routes trusted roles to separate workspaces and rejects unsafe redirects", () => {
+    expect(roleWorkspacePath(["administrator"])).toBe("/admin");
+    expect(roleWorkspacePath(["professional"])).toBe("/professional");
+    expect(roleWorkspacePath(["customer"])).toBe("/dashboard");
+    expect(roleWorkspacePath([])).toBeNull();
+    expect(safeRedirectPath("//evil.example")).toBeNull();
+    expect(safeRedirectPath("/dashboard?tab=enquiries")).toBe("/dashboard?tab=enquiries");
   });
 });

@@ -30,7 +30,6 @@ import {
 } from "@/features/professionals/credential-service";
 import type {
   CredentialPrivate,
-  CredentialSubmissionInput,
 } from "@/features/professionals/credential-types";
 
 // =============================================================================

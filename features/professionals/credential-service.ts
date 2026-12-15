@@ -38,8 +38,6 @@ import type {
   CredentialPublic,
   CredentialPrivate,
   CredentialAdminView,
-  CredentialSubmissionInput,
-  CredentialReviewInput,
   CredentialEvidencePrivate,
   CredentialReviewRecord,
 } from "./credential-types";

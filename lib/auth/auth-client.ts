@@ -168,7 +168,7 @@ export async function signUp(input: unknown): Promise<AuthActionResult> {
     };
   }
 
-  const { email, password, fullName } = parsed.data;
+  const { email, password, fullName, accountPurpose } = parsed.data;
   let supabase;
   try {
     supabase = createClient();
@@ -184,6 +184,7 @@ export async function signUp(input: unknown): Promise<AuthActionResult> {
     options: {
       data: {
         display_name: fullName,
+        account_purpose: accountPurpose,
       },
       // No emailRedirectTo — Supabase will use the project's default
       // Site URL from the dashboard. Override here per-environment if
@@ -283,6 +284,39 @@ export async function signIn(input: unknown): Promise<AuthActionResult> {
     return { success: false, code, message };
   }
 
+  return { success: true };
+}
+
+export async function signInWithGoogle(
+  nextPath = "/dashboard"
+): Promise<AuthActionResult> {
+  let supabase;
+  try {
+    supabase = createClient();
+  } catch {
+    return configurationError();
+  }
+
+  const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo,
+      queryParams: { prompt: "select_account" },
+    },
+  });
+  if (error) {
+    const { code, message } = classifyAuthError(error);
+    return { success: false, code, message };
+  }
+  if (!data.url) {
+    return {
+      success: false,
+      code: "unknown_error",
+      message: "Google sign-in could not be started.",
+    };
+  }
+  window.location.assign(data.url);
   return { success: true };
 }
 

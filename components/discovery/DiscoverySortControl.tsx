@@ -6,7 +6,6 @@ import { ArrowUpDown } from "lucide-react";
 
 import {
   type DiscoveryCategory,
-  type DiscoverySortOption,
 } from "@/features/discovery/types";
 import { getSortOptionsForCategory } from "@/features/discovery/filters";
 

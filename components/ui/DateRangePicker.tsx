@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useId } from "react";
+import React, { useState, useRef, useEffect } from "react";
 
 // --- Utilities (Local Time Safe) ---
 const formatDate = (date: Date | null): string => {
@@ -96,7 +96,6 @@ export function DateRangePicker({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
-  const uniqueId = useId();
 
   const isControlled = controlledValue !== undefined;
   const currentRange = isControlled ? controlledValue : internalValue;

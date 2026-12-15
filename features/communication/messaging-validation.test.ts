@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  contextParticipantIdsAllowed,
   validateCreateConversation,
   validateCreateMessage,
   validateMembershipUpdate,
@@ -8,6 +9,20 @@ import {
 } from "./messaging-validation";
 
 describe("Unified messaging validation", () => {
+  it("allows only members of the linked project or enquiry in contextual conversations", () => {
+    const allowed = [
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000002",
+    ];
+    expect(contextParticipantIdsAllowed([allowed[0]!, allowed[1]!], allowed)).toBe(true);
+    expect(
+      contextParticipantIdsAllowed(
+        [allowed[0]!, "00000000-0000-4000-8000-000000000003"],
+        allowed
+      )
+    ).toBe(false);
+  });
+
   it("validates direct and group conversations", () => {
     expect(validateCreateConversation({
       kind: "direct",

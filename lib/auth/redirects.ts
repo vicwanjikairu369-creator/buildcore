@@ -10,3 +10,12 @@ export function loginRedirectPath(nextPath: string | null): string {
   const safePath = safeRedirectPath(nextPath);
   return safePath ? `/login?next=${encodeURIComponent(safePath)}` : "/login";
 }
+
+export type WorkspaceRole = "administrator" | "professional" | "customer";
+
+export function roleWorkspacePath(roles: readonly string[]): string | null {
+  if (roles.includes("administrator")) return "/admin";
+  if (roles.includes("professional")) return "/professional";
+  if (roles.includes("customer")) return "/dashboard";
+  return null;
+}

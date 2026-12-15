@@ -19,7 +19,6 @@
 
 import { z } from "zod";
 import type {
-  CredentialCategory,
   CredentialVerificationStatus,
   CredentialSubmissionInput,
   CredentialReviewInput,
@@ -63,16 +62,6 @@ const credentialCategorySchema = z
   .trim()
   .min(1, "Credential category is required.")
   .max(64, "Category is too long.");
-
-/**
- * The statuses that CANNOT be supplied by a client. Defined for reference
- * and for the review schema; not used in submissions.
- */
-const SERVER_CONTROLLED_STATUSES: readonly CredentialVerificationStatus[] = [
-  "verified",
-  "rejected",
-  "expired",
-] as const;
 
 // =============================================================================
 // ISSUER SCHEMA

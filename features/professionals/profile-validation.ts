@@ -15,16 +15,6 @@
 // =============================================================================
 
 import { z } from "zod";
-import type {
-  ProfessionalProfile,
-  ProfessionalCredential,
-  WorkExperience,
-  Education,
-  PortfolioProject,
-  CompanyAffiliation,
-  ServiceArea,
-  Specialisation,
-} from "./types";
 
 // =============================================================================
 // PRIMITIVE SCHEMAS (Reusable building blocks)
@@ -40,10 +30,6 @@ const trimmedString = (min: number, max: number, label: string) =>
 const isoDateString = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be in YYYY-MM-DD format.");
-
-const isoDateTimeString = z
-  .string()
-  .datetime({ message: "Must be a valid ISO 8601 datetime." });
 
 /**
  * Validates a professional category against the known list. Using `z.string()`

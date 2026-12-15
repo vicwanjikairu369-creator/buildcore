@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useId } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 
 // --- Types ---
@@ -154,7 +154,6 @@ export function DashboardHeader({
   className = "",
 }: DashboardHeaderProps) {
   const unreadCount = notifications.filter((n) => !n.read).length;
-  const uniqueId = useId();
 
   return (
     <header

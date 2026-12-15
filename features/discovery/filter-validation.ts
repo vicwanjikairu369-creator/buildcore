@@ -331,6 +331,13 @@ function validateDateRange(def: FilterDefinition, raw: unknown): FieldResult {
   return pass(raw);
 }
 
+function validateDate(def: FilterDefinition, raw: unknown): FieldResult {
+  if (!isIsoDate(raw)) {
+    return fail(def.key, "invalid-date", `"${def.label}" must be a valid ISO date.`);
+  }
+  return pass(raw);
+}
+
 // ---- location ----
 // types.ts declares `location` as a structured object. We accept:
 //   * A string (single keyword) → convert to { city: "..." }
@@ -416,6 +423,7 @@ const VALIDATORS: Record<FilterType, Validator> = {
   multiselect: validateMultiselect,
   boolean: validateBoolean,
   "number-range": validateNumberRange,
+  date: validateDate,
   "date-range": validateDateRange,
   location: validateLocation,
 };

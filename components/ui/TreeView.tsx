@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useId, memo } from "react";
+import React, { useState, useCallback, memo } from "react";
 
 // --- Types ---
 export type TreeNode = {
@@ -213,8 +213,6 @@ export function TreeView({
   emptyContent,
   className = "",
 }: TreeViewProps) {
-  const uniqueId = useId();
-
   // --- Expansion State ---
   const isExpansionControlled = controlledExpandedIds !== undefined;
   const [internalExpanded, setInternalExpanded] = useState<string[]>(defaultExpandedIds);

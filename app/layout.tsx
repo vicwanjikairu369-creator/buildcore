@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
+import { CookiePreferenceManager } from "@/components/privacy/CookiePreferenceManager";
 
 // ---------------------------------------------------------------------------
 // Fonts
@@ -122,7 +123,10 @@ export default async function RootLayout({
   const dir = locale === "ar" ? "rtl" : "ltr";
   return (
     <html lang={locale} dir={dir}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <CookiePreferenceManager />
+      </body>
     </html>
   );
 }

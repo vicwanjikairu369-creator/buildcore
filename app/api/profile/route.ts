@@ -5,7 +5,6 @@ import {
 } from "@/lib/profiles/profile-service";
 import type {
   UserProfile,
-  ProfileErrorCode,
 } from "@/lib/profiles/profile-types";
 
 // =============================================================================

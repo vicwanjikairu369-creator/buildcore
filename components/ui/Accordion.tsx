@@ -101,8 +101,7 @@ export function AccordionItem({
   className = "",
 }: AccordionItemProps) {
   const context = useContext(AccordionContext);
-  const [isMounted, setIsMounted] = useState(false);
-  
+
   // Stable unique IDs for accessibility
   const uniqueId = useId();
   const buttonId = `accordion-trigger-${uniqueId}`;

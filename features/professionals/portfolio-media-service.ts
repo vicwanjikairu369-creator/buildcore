@@ -22,7 +22,6 @@
 import { createServerClient } from "@/lib/supabase/server";
 import { dbOptionalText, dbText, dbNumber, dbBoolean, type DatabaseRow } from "@/lib/supabase/row";
 import type {
-  PortfolioEntry,
   PortfolioMedia,
   PortfolioMediaType,
 } from "./portfolio-types";

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useMemo, useId, useCallback } from "react";
+import React, { useState, useRef, useEffect, useMemo, useId } from "react";
 
 // --- Types ---
 export type ComboboxOption = {

@@ -24,8 +24,6 @@ import {
 } from "./portfolio-validation";
 import type {
   PortfolioEntry,
-  CreatePortfolioEntryInput,
-  UpdatePortfolioEntryInput,
   PortfolioCollection,
   PortfolioSummary,
   PortfolioVerificationStatus,

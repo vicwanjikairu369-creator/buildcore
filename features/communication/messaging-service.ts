@@ -5,6 +5,7 @@ import {
   validateMembershipUpdate,
   validateNotificationPreferences,
   validateUpdateMessage,
+  contextParticipantIdsAllowed,
 } from "./messaging-validation";
 
 export type MessagingErrorCode =
@@ -79,15 +80,16 @@ async function isMember(
   supabase: Awaited<ReturnType<typeof createServerClient>>,
   conversationId: string,
   userId: string
-): Promise<boolean> {
-  const { data } = await supabase
-    .from("conversation_members")
-    .select("id")
-    .eq("conversation_id", conversationId)
-    .eq("user_id", userId)
-    .eq("status", "active")
-    .maybeSingle();
-  return Boolean(data);
+): Promise<
+  | { readonly ok: true; readonly member: boolean }
+  | { readonly ok: false }
+> {
+  const { data, error: membershipError } = await supabase.rpc(
+    "is_conversation_member",
+    { p_conversation_id: conversationId, p_user_id: userId }
+  );
+  if (membershipError) return { ok: false };
+  return { ok: true, member: data === true };
 }
 
 export async function listMessagingConversations(
@@ -167,29 +169,48 @@ export async function createMessagingConversation(input: unknown): Promise<Messa
   if (data.participantIds.includes(userId)) return error("invalid-data", "The creator cannot be included in participant IDs.");
 
   if (data.contextType === "project") {
-    const { data: project } = await supabase
+    const { data: project, error: projectError } = await supabase
       .from("projects")
       .select("owner_id")
       .eq("id", data.contextId!)
       .maybeSingle();
-    const isOwner = project && String(project.owner_id) === userId;
-    const { data: member } = await supabase
+    if (projectError) return error("database-error", "Could not verify project conversation participants.");
+    if (!project) return error("not-found", "Project not found.");
+
+    const { data: members, error: membersError } = await supabase
       .from("project_members")
-      .select("id")
+      .select("user_id")
       .eq("project_id", data.contextId!)
-      .eq("user_id", userId)
       .eq("status", "active")
-      .maybeSingle();
-    if (!isOwner && !member) return error("forbidden", "Only project participants may create this conversation.");
+    if (membersError) return error("database-error", "Could not verify project conversation participants.");
+    const allowedUserIds = [
+      String(project.owner_id),
+      ...(members ?? []).map((member) => String(member.user_id)),
+    ];
+    if (
+      !contextParticipantIdsAllowed([userId, ...data.participantIds], allowedUserIds)
+    ) {
+      return error("forbidden", "All conversation participants must belong to the project.");
+    }
   }
   if (data.contextType === "enquiry") {
-    const { data: enquiry } = await supabase
+    const { data: enquiry, error: enquiryError } = await supabase
       .from("service_enquiries")
-      .select("customer_user_id,professional_user_id")
+      .select("customer_user_id,professional_user_id,assigned_provider_user_id,assigned_team_member_user_id")
       .eq("id", data.contextId!)
       .maybeSingle();
-    if (!enquiry || (String(enquiry.customer_user_id) !== userId && String(enquiry.professional_user_id) !== userId)) {
-      return error("forbidden", "Only enquiry participants may create this conversation.");
+    if (enquiryError) return error("database-error", "Could not verify enquiry conversation participants.");
+    if (!enquiry) return error("not-found", "Enquiry not found.");
+    const allowedUserIds = [
+      String(enquiry.customer_user_id),
+      String(enquiry.professional_user_id),
+      ...(enquiry.assigned_provider_user_id ? [String(enquiry.assigned_provider_user_id)] : []),
+      ...(enquiry.assigned_team_member_user_id ? [String(enquiry.assigned_team_member_user_id)] : []),
+    ];
+    if (
+      !contextParticipantIdsAllowed([userId, ...data.participantIds], allowedUserIds)
+    ) {
+      return error("forbidden", "All conversation participants must belong to the enquiry.");
     }
   }
 
@@ -255,7 +276,9 @@ export async function createMessagingConversation(input: unknown): Promise<Messa
 async function listMessagingConversation(conversationId: string, userId: string): Promise<MessagingResult<MessagingConversation>> {
   const supabase = await createServerClient();
   if (!isUuid(conversationId)) return error("invalid-data", "Invalid conversation ID.");
-  if (!(await isMember(supabase, conversationId, userId))) return error("forbidden", "Conversation membership is required.");
+  const membership = await isMember(supabase, conversationId, userId);
+  if (!membership.ok) return error("database-error", "Could not verify conversation membership.");
+  if (!membership.member) return error("forbidden", "Conversation membership is required.");
   const { data: conversation, error: conversationError } = await supabase
     .from("conversations")
     .select("id,type,title,context_type,context_id,created_at,updated_at")
@@ -298,7 +321,9 @@ export async function listMessagingMessages(
   const supabase = await createServerClient();
   const userId = await authUser(supabase);
   if (!userId) return error("unauthenticated", "You must be logged in.");
-  if (!(await isMember(supabase, conversationId, userId))) return error("forbidden", "Conversation membership is required.");
+  const membership = await isMember(supabase, conversationId, userId);
+  if (!membership.ok) return error("database-error", "Could not verify conversation membership.");
+  if (!membership.member) return error("forbidden", "Conversation membership is required.");
   let query = supabase
     .from("messages")
     .select("id,conversation_id,sender_id,content,parent_message_id,created_at,edited_at,deleted_at")
@@ -346,7 +371,9 @@ export async function sendMessagingMessage(
   const supabase = await createServerClient();
   const userId = await authUser(supabase);
   if (!userId) return error("unauthenticated", "You must be logged in.");
-  if (!(await isMember(supabase, conversationId, userId))) return error("forbidden", "Conversation membership is required.");
+  const membership = await isMember(supabase, conversationId, userId);
+  if (!membership.ok) return error("database-error", "Could not verify conversation membership.");
+  if (!membership.member) return error("forbidden", "Conversation membership is required.");
   const validation = validateCreateMessage(input);
   if (!validation.ok) return error("invalid-data", "Please correct the message.", validation.issues);
   const data = validation.data;
@@ -405,20 +432,15 @@ export async function sendMessagingMessage(
     .from("conversations")
     .update({ updated_at: new Date().toISOString() })
     .eq("id", conversationId);
-  const { data: recipients } = await supabase
-    .from("conversation_members")
-    .select("user_id")
-    .eq("conversation_id", conversationId)
-    .eq("status", "active");
-  for (const recipient of recipients ?? []) {
-    const recipientId = String(recipient.user_id);
-    if (recipientId === userId) continue;
-    await supabase.rpc("messaging_notify", {
-      p_recipient_id: recipientId,
-      p_conversation_id: conversationId,
-      p_message_id: inserted.id,
-      p_title: "New message",
-      p_description: data.parentMessageId ? "A participant replied to a conversation." : "A participant sent a new message.",
+  const { error: notificationError } = await supabase.rpc("messaging_notify_conversation", {
+    p_conversation_id: conversationId,
+    p_message_id: inserted.id,
+    p_title: "New message",
+    p_description: data.parentMessageId ? "A participant replied to a conversation." : "A participant sent a new message.",
+  });
+  if (notificationError) {
+    console.error("[messaging] notification dispatch failed", {
+      errorCode: notificationError.code,
     });
   }
   return {
@@ -446,7 +468,9 @@ export async function updateMessagingMessage(
   const supabase = await createServerClient();
   const userId = await authUser(supabase);
   if (!userId) return error("unauthenticated", "You must be logged in.");
-  if (!(await isMember(supabase, conversationId, userId))) return error("forbidden", "Conversation membership is required.");
+  const membership = await isMember(supabase, conversationId, userId);
+  if (!membership.ok) return error("database-error", "Could not verify conversation membership.");
+  if (!membership.member) return error("forbidden", "Conversation membership is required.");
   const validation = validateUpdateMessage(input);
   if (!validation.ok) return error("invalid-data", "Please correct the message.", validation.issues);
   const data = validation.data;
@@ -484,7 +508,9 @@ export async function markMessagingConversationRead(conversationId: string): Pro
   const supabase = await createServerClient();
   const userId = await authUser(supabase);
   if (!userId) return error("unauthenticated", "You must be logged in.");
-  if (!(await isMember(supabase, conversationId, userId))) return error("forbidden", "Conversation membership is required.");
+  const membership = await isMember(supabase, conversationId, userId);
+  if (!membership.ok) return error("database-error", "Could not verify conversation membership.");
+  if (!membership.member) return error("forbidden", "Conversation membership is required.");
   const { data, error: rpcError } = await supabase.rpc("messaging_mark_conversation_read", { p_conversation_id: conversationId });
   if (rpcError) return error("database-error", "Could not mark the conversation as read.");
   return { ok: true, data: { readAt: String(data) } };
@@ -498,13 +524,17 @@ export async function updateMessagingMembership(
   const supabase = await createServerClient();
   const userId = await authUser(supabase);
   if (!userId) return error("unauthenticated", "You must be logged in.");
-  const { data: actor } = await supabase
+  const membership = await isMember(supabase, conversationId, userId);
+  if (!membership.ok) return error("database-error", "Could not verify conversation membership.");
+  if (!membership.member) return error("forbidden", "Conversation membership is required.");
+  const { data: actor, error: actorError } = await supabase
     .from("conversation_members")
     .select("role,status")
     .eq("conversation_id", conversationId)
     .eq("user_id", userId)
     .eq("status", "active")
     .maybeSingle();
+  if (actorError) return error("database-error", "Could not verify conversation permissions.");
   if (!actor || !["owner", "admin"].includes(String(actor.role))) {
     return error("forbidden", "Only conversation owners or administrators may manage members.");
   }
@@ -618,7 +648,9 @@ export async function uploadMessagingAttachment(
   const supabase = await createServerClient();
   const userId = await authUser(supabase);
   if (!userId) return error("unauthenticated", "You must be logged in.");
-  if (!(await isMember(supabase, conversationId, userId))) return error("forbidden", "Conversation membership is required.");
+  const membership = await isMember(supabase, conversationId, userId);
+  if (!membership.ok) return error("database-error", "Could not verify conversation membership.");
+  if (!membership.member) return error("forbidden", "Conversation membership is required.");
   const { data: message } = await supabase
     .from("messages")
     .select("id,sender_id")
@@ -681,7 +713,9 @@ export async function createMessagingAttachmentSignedDownload(
   const supabase = await createServerClient();
   const userId = await authUser(supabase);
   if (!userId) return error("unauthenticated", "You must be logged in.");
-  if (!(await isMember(supabase, conversationId, userId))) return error("forbidden", "Conversation membership is required.");
+  const membership = await isMember(supabase, conversationId, userId);
+  if (!membership.ok) return error("database-error", "Could not verify conversation membership.");
+  if (!membership.member) return error("forbidden", "Conversation membership is required.");
   const { data: attachment, error: attachmentError } = await supabase
     .from("message_attachments")
     .select("id,storage_path,message_id")

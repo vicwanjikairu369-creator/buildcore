@@ -7,14 +7,17 @@ import {
   UnauthenticatedError,
   requireAuth,
 } from "@/lib/auth/guard";
+import { createClient } from "@/lib/supabase/server";
+import { CustomerShell } from "@/components/dashboard/CustomerShell";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  let context;
   try {
-    await requireAuth();
+    context = await requireAuth();
   } catch (error) {
     if (error instanceof UnauthenticatedError) {
       const pathname = (await headers()).get("x-buildcore-pathname") ?? "/dashboard";
@@ -41,5 +44,41 @@ export default async function DashboardLayout({
     throw error;
   }
 
-  return children;
+  if (context.roles.includes("administrator")) {
+    redirect("/admin");
+  }
+  if (context.roles.includes("professional") && !context.roles.includes("customer")) {
+    redirect("/professional");
+  }
+
+  const supabase = await createClient();
+  const { data: notifications } = await supabase
+    .from("notifications")
+    .select("id, title, created_at, read_at")
+    .eq("user_id", context.userId)
+    .order("created_at", { ascending: false })
+    .limit(5);
+
+  if (!context.roles.includes("customer")) {
+    redirect("/onboarding/customer");
+  }
+
+  return (
+    <CustomerShell
+      user={{
+        name: context.profile.displayName,
+        email: context.email ?? "",
+        avatarUrl: context.profile.avatarUrl ?? undefined,
+      }}
+      notifications={(notifications ?? []).map((notification) => ({
+        id: String(notification.id),
+        title: String(notification.title),
+        timestamp: new Date(String(notification.created_at)).toLocaleString(),
+        href: "/notifications",
+        read: notification.read_at !== null,
+      }))}
+    >
+      {children}
+    </CustomerShell>
+  );
 }

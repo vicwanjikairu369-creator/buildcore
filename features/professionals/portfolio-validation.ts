@@ -131,16 +131,6 @@ const createPortfolioEntrySchema = z.object({
     message: "End date must be on or after start date.",
     path: ["endDate"],
   }
-).refine(
-  (data) => {
-    // If status is "completed", an end date should generally be provided.
-    // We don't hard-fail on this, but we could add a warning if desired.
-    return true;
-  },
-  {
-    message: "",
-    path: [],
-  }
 );
 
 // =============================================================================

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useId, useEffect } from "react";
+import React, { useState, useRef, useId } from "react";
 
 type TagInputProps = {
   /** Controlled array of tags */

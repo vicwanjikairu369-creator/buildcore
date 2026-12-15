@@ -340,8 +340,32 @@ function MilestoneSection({
       ) : (
         <ul className="mt-3 space-y-2">{planning.milestones.map((milestone) => (
           <li key={milestone.id} className="rounded-md border border-[#E4E7EC] p-3">
-            <p className="text-sm font-medium">{milestone.title}</p>
-            <p className="mt-1 text-xs text-[#65676B]">{milestone.status} · target {milestone.targetDate}</p>
+            {canManage ? (
+              <form
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  await api(`/api/projects/${projectId}/milestones/${milestone.id}`, "PATCH", {
+                    title: form.get("title"),
+                    targetDate: form.get("targetDate"),
+                    status: form.get("status"),
+                    phaseId: form.get("phaseId") || null,
+                  });
+                }}
+                className="grid gap-2 sm:grid-cols-2"
+              >
+                <label className="grid gap-1 text-xs font-medium text-[#65676B]">Title<input name="title" required maxLength={200} defaultValue={milestone.title} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
+                <label className="grid gap-1 text-xs font-medium text-[#65676B]">Target date<input name="targetDate" type="date" required defaultValue={milestone.targetDate} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
+                <label className="grid gap-1 text-xs font-medium text-[#65676B]">Phase<select name="phaseId" defaultValue={milestone.phaseId ?? ""} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm"><option value="">No phase</option>{planning.phases.map((phase) => <option key={phase.id} value={phase.id}>{phase.name}</option>)}</select></label>
+                <label className="grid gap-1 text-xs font-medium text-[#65676B]">Status<select name="status" defaultValue={milestone.status} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm"><option value="pending">Pending</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label>
+                <button className="w-fit rounded-md border border-[#0866FF] px-3 py-1 text-xs font-semibold text-[#0866FF]">Save milestone</button>
+              </form>
+            ) : (
+              <>
+                <p className="text-sm font-medium">{milestone.title}</p>
+                <p className="mt-1 text-xs text-[#65676B]">{milestone.status} · target {milestone.targetDate}</p>
+              </>
+            )}
           </li>
         ))}</ul>
       )}
@@ -435,136 +459,6 @@ function TaskRow({
         <p className="text-sm font-medium">{task.title}</p>
         <p className="mt-1 text-xs text-[#65676B]">{task.status} · {task.priority}{task.deadline ? ` · due ${task.deadline}` : ""}{dependentCount ? ` · ${dependentCount} dependent task${dependentCount === 1 ? "" : "s"}` : ""}</p>
       </li>
-    );
-  }
-
-  function MilestoneSection({
-    projectId,
-    planning,
-    canManage,
-    api,
-  }: {
-    projectId: string;
-    planning: ProjectPlanningData;
-    canManage: boolean;
-    api: (path: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) => Promise<boolean>;
-  }) {
-    async function create(event: FormEvent<HTMLFormElement>) {
-      event.preventDefault();
-      const form = new FormData(event.currentTarget);
-      await api(`/api/projects/${projectId}/milestones`, "POST", {
-        title: form.get("title"),
-        description: form.get("description") || undefined,
-        phaseId: form.get("phaseId") || undefined,
-        targetDate: form.get("targetDate"),
-        status: form.get("status"),
-      });
-    }
-
-    return (
-      <section>
-        <h3 className="font-semibold">Milestones</h3>
-        {canManage && (
-          <form onSubmit={create} className="mt-3 grid gap-2 rounded-md border border-[#E4E7EC] p-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-xs font-medium text-[#65676B] sm:col-span-2">Title<input name="title" required maxLength={200} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm text-[#171717]" /></label>
-            <label className="grid gap-1 text-xs font-medium text-[#65676B] sm:col-span-2">Description<textarea name="description" maxLength={3000} rows={2} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm text-[#171717]" /></label>
-            <label className="grid gap-1 text-xs font-medium text-[#65676B]">Phase<select name="phaseId" defaultValue="" className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm"><option value="">No phase</option>{planning.phases.map((phase) => <option key={phase.id} value={phase.id}>{phase.name}</option>)}</select></label>
-            <label className="grid gap-1 text-xs font-medium text-[#65676B]">Target date<input name="targetDate" type="date" required className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
-            <label className="grid gap-1 text-xs font-medium text-[#65676B]">Status<select name="status" defaultValue="pending" className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm"><option value="pending">Pending</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label>
-            <button className="w-fit self-end rounded-md bg-[#0866FF] px-3 py-1 text-xs font-semibold text-white">Create milestone</button>
-          </form>
-        )}
-        {planning.milestones.length === 0 ? (
-          <EmptyText text="No milestones have been created." />
-        ) : (
-          <ul className="mt-3 space-y-2">{planning.milestones.map((milestone) => (
-            <li key={milestone.id} className="rounded-md border border-[#E4E7EC] p-3">
-              {canManage ? (
-                <form
-                  onSubmit={async (event) => {
-                    event.preventDefault();
-                    const form = new FormData(event.currentTarget);
-                    await api(`/api/projects/${projectId}/milestones/${milestone.id}`, "PATCH", {
-                      title: form.get("title"),
-                      targetDate: form.get("targetDate"),
-                      status: form.get("status"),
-                      phaseId: form.get("phaseId") || null,
-                    });
-                  }}
-                  className="grid gap-2 sm:grid-cols-2"
-                >
-                  <label className="grid gap-1 text-xs font-medium text-[#65676B]">Title<input name="title" required maxLength={200} defaultValue={milestone.title} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
-                  <label className="grid gap-1 text-xs font-medium text-[#65676B]">Target date<input name="targetDate" type="date" required defaultValue={milestone.targetDate} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm" /></label>
-                  <label className="grid gap-1 text-xs font-medium text-[#65676B]">Phase<select name="phaseId" defaultValue={milestone.phaseId ?? ""} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm"><option value="">No phase</option>{planning.phases.map((phase) => <option key={phase.id} value={phase.id}>{phase.name}</option>)}</select></label>
-                  <label className="grid gap-1 text-xs font-medium text-[#65676B]">Status<select name="status" defaultValue={milestone.status} className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm"><option value="pending">Pending</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label>
-                  <button className="w-fit rounded-md border border-[#0866FF] px-3 py-1 text-xs font-semibold text-[#0866FF]">Save milestone</button>
-                </form>
-              ) : (
-                <>
-                  <p className="text-sm font-medium">{milestone.title}</p>
-                  <p className="mt-1 text-xs text-[#65676B]">{milestone.status} · target {milestone.targetDate}</p>
-                </>
-              )}
-            </li>
-          ))}</ul>
-        )}
-      </section>
-    );
-  }
-
-  function DependencySection({
-    projectId,
-    planning,
-    canManage,
-    api,
-  }: {
-    projectId: string;
-    planning: ProjectPlanningData;
-    canManage: boolean;
-    api: (path: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) => Promise<boolean>;
-  }) {
-    async function create(event: FormEvent<HTMLFormElement>) {
-      event.preventDefault();
-      const form = new FormData(event.currentTarget);
-      await api(`/api/projects/${projectId}/dependencies`, "POST", {
-        taskId: form.get("taskId"),
-        dependsOnTaskId: form.get("dependsOnTaskId"),
-      });
-    }
-
-    return (
-      <section>
-        <h3 className="font-semibold">Task dependencies</h3>
-        {canManage && (
-          <form onSubmit={create} className="mt-3 grid gap-2 rounded-md border border-[#E4E7EC] p-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-xs font-medium text-[#65676B]">Dependent task<select name="taskId" required className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm"><option value="">Select task</option>{planning.tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
-            <label className="grid gap-1 text-xs font-medium text-[#65676B]">Blocked by<select name="dependsOnTaskId" required className="rounded-md border border-[#D8DDE5] px-2 py-1 text-sm"><option value="">Select blocker</option>{planning.tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
-            <button className="w-fit rounded-md bg-[#0866FF] px-3 py-1 text-xs font-semibold text-white">Add dependency</button>
-          </form>
-        )}
-        {planning.dependencies.length === 0 ? (
-          <EmptyText text="No task dependencies have been created." />
-        ) : (
-          <ul className="mt-3 space-y-2">{planning.dependencies.map((dependency) => {
-            const task = planning.tasks.find((item) => item.id === dependency.taskId);
-            const blocker = planning.tasks.find((item) => item.id === dependency.dependsOnTaskId);
-            return (
-              <li key={dependency.id} className="flex items-center justify-between gap-3 rounded-md border border-[#E4E7EC] px-3 py-3">
-                <p className="text-sm"><strong>{task?.title ?? "Task"}</strong> depends on <strong>{blocker?.title ?? "task"}</strong></p>
-                {canManage && (
-                  <button
-                    type="button"
-                    onClick={() => api(`/api/projects/${projectId}/dependencies?dependencyId=${dependency.id}`, "DELETE")}
-                    className="shrink-0 text-xs font-semibold text-[#D92D20]"
-                  >
-                    Remove
-                  </button>
-                )}
-              </li>
-            );
-          })}</ul>
-        )}
-      </section>
     );
   }
 

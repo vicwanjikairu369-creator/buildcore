@@ -8,6 +8,14 @@ export interface CreateConversationInput {
   readonly contextId?: string;
 }
 
+export function contextParticipantIdsAllowed(
+  participantIds: readonly string[],
+  allowedUserIds: readonly string[]
+): boolean {
+  const allowed = new Set(allowedUserIds);
+  return participantIds.every((participantId) => allowed.has(participantId));
+}
+
 export function validateCreateConversation(input: unknown):
   | { ok: true; data: CreateConversationInput }
   | { ok: false; issues: readonly { path: string; message: string }[] } {

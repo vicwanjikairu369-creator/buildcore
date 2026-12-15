@@ -236,7 +236,7 @@ function StatusBadge({ status }: { status: ProjectStatus }) {
 
 // --- Compact variant (list row) ---
 function CompactCard({ project, featured }: { project: ProjectCardData; featured?: boolean }) {
-  const { id, title, category, categoryLabel, imageUrl, location, status, progress, href } = project;
+  const { title, category, categoryLabel, imageUrl, location, status, progress, href } = project;
   const completedLabel = formatDate(project.completedDate);
   const showProgress = progress !== undefined && status !== "completed" && status !== "cancelled";
 

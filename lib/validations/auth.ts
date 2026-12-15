@@ -90,6 +90,7 @@ export const RegisterSchema = z
     acceptTerms: z.literal(true, {
       error: 'You must accept the terms to continue.',
     }),
+    accountPurpose: z.enum(['customer', 'professional', 'exploring']).default('customer'),
   })
   .strict()
   .refine(passwordsMatch, passwordsMatchOptions)

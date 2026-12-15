@@ -49,8 +49,9 @@ const DISCOVER_LINKS: FooterLink[] = [
 const SUPPORT_LINKS: FooterLink[] = [
   { label: "Help centre" },
   { label: "FAQs" },
-  { label: "Privacy policy" },
-  { label: "Terms and conditions" },
+  { label: "Privacy policy", href: "/legal/privacy" },
+  { label: "Terms and conditions", href: "/legal/terms" },
+  { label: "Cookie policy", href: "/legal/cookies" },
   { label: "Accessibility" },
 ];
 

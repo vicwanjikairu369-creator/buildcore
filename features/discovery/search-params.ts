@@ -184,7 +184,6 @@ export function parseDiscoverySearchParams(
 
   // ---- Page ----
   const rawPage = input.get("page");
-  let page = DEFAULT_PAGE;
   if (rawPage !== null) {
     const parsedPage = Number(rawPage);
     if (
@@ -193,9 +192,6 @@ export function parseDiscoverySearchParams(
       parsedPage < 1
     ) {
       fieldErrors.page = "Page must be a positive integer.";
-      page = DEFAULT_PAGE;
-    } else {
-      page = parsedPage;
     }
   }
 

@@ -22,6 +22,10 @@ import {
   publishEcosystemEvent,
   reconcileAcceptedQuotationProject,
 } from "@/features/integration/ecosystem";
+import {
+  getCrmEnquiryAccessLevel,
+  canUpdateCrmTriageFields,
+} from "./authorization";
 
 export type CrmErrorCode =
   | "unauthenticated"
@@ -79,13 +83,26 @@ export async function updateCrmEnquiry(enquiryId: string, input: unknown): Promi
   if (fetchError) return error("database-error", "Could not verify the enquiry.");
   if (!current) return error("not-found", "Enquiry not found.");
   const admin = await isAdministrator(supabase, userId);
-  const authorized = admin
-    || current.customer_user_id === userId
-    || current.professional_user_id === userId
-    || current.assigned_provider_user_id === userId
-    || current.assigned_team_member_user_id === userId;
-  if (!authorized) return error("forbidden", "You are not authorized to manage this enquiry.");
+  const accessLevel = getCrmEnquiryAccessLevel(userId, {
+    customerUserId: String(current.customer_user_id),
+    professionalUserId: String(current.professional_user_id),
+    assignedProviderUserId: current.assigned_provider_user_id == null ? null : String(current.assigned_provider_user_id),
+    assignedTeamMemberUserId: current.assigned_team_member_user_id == null ? null : String(current.assigned_team_member_user_id),
+  }, admin);
+  if (accessLevel === "none") return error("forbidden", "You are not authorized to manage this enquiry.");
   const data = validation.data!;
+  const hasTriageFields =
+    data.status !== undefined ||
+    data.priority !== undefined ||
+    data.assignedTeamMemberUserId !== undefined ||
+    data.followUpAt !== undefined ||
+    data.division !== undefined;
+  if (hasTriageFields && !canUpdateCrmTriageFields(accessLevel)) {
+    return error("forbidden", "Only the provider team or an administrator can update CRM fields.");
+  }
+  if (data.assignedTeamMemberUserId !== undefined && accessLevel !== "administrator") {
+    return error("forbidden", "Only an administrator can assign an internal team member.");
+  }
   if (data.assignedTeamMemberUserId !== undefined) {
     if (data.assignedTeamMemberUserId) {
       const { data: member } = await supabase

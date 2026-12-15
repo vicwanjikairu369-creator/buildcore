@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signUp } from "@/lib/auth/auth-client";
+import { signInWithGoogle, signUp } from "@/lib/auth/auth-client";
 import type { RegisterInput } from "@/lib/validations/auth";
 
 // =============================================================================
@@ -38,6 +38,7 @@ export default function RegisterPage() {
     password: "",
     confirmPassword: "",
     acceptTerms: false,
+    accountPurpose: "customer" as "customer" | "professional" | "exploring",
   });
 
   const updateField = <K extends keyof typeof values>(
@@ -58,6 +59,7 @@ export default function RegisterPage() {
       password: values.password,
       confirmPassword: values.confirmPassword,
       acceptTerms: values.acceptTerms as true,
+      accountPurpose: values.accountPurpose,
     };
 
     const result = await signUp(input);
@@ -68,7 +70,11 @@ export default function RegisterPage() {
         return;
       }
       // Email confirmation disabled — user is authenticated immediately.
-      router.push("/");
+      router.push(
+        values.accountPurpose === "professional"
+          ? "/onboarding/professional"
+          : "/onboarding/customer"
+      );
       router.refresh();
       return;
     }
@@ -210,6 +216,29 @@ export default function RegisterPage() {
               disabled={isSubmitting}
             />
 
+            <fieldset>
+              <legend className="text-[13px] font-medium text-black">What do you want to do first?</legend>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                {([
+                  ["customer", "Find services"],
+                  ["professional", "Provide services"],
+                  ["exploring", "Explore BuildCore"],
+                ] as const).map(([value, label]) => (
+                  <label key={value} className="flex min-h-11 items-center gap-2 rounded-[4px] border border-[#C9CDD3] px-3 text-[13px] text-[#171717]">
+                    <input
+                      type="radio"
+                      name="accountPurpose"
+                      value={value}
+                      checked={values.accountPurpose === value}
+                      onChange={() => updateField("accountPurpose", value)}
+                      disabled={isSubmitting}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
             {/* Terms */}
             <div>
               <label className="flex items-start gap-2 text-[13px] text-black">
@@ -256,6 +285,26 @@ export default function RegisterPage() {
             {isSubmitting ? "Creating account…" : "Create account"}
           </button>
         </form>
+
+        <button
+          type="button"
+          onClick={async () => {
+            setState({ kind: "submitting" });
+            const result = await signInWithGoogle(
+              values.accountPurpose === "professional"
+                ? "/onboarding/professional"
+                : "/onboarding/customer"
+            );
+            if (!result.success) {
+              setState({ kind: "error", message: result.message, fieldErrors: {} });
+            }
+          }}
+          disabled={isSubmitting}
+          className="mt-4 inline-flex h-11 w-full items-center justify-center gap-3 rounded-[4px] border border-[#C9CDD3] bg-white px-4 text-[14px] font-medium text-[#171717] transition-colors hover:bg-[#F2F4F7] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <span aria-hidden="true" className="text-base font-bold text-[#4285F4]">G</span>
+          Continue with Google
+        </button>
 
         <p className="mt-6 text-center text-[13px] text-grey-medium">
           Already have an account?{" "}

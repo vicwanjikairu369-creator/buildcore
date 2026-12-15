@@ -188,7 +188,7 @@ function CompactCard({
 }) {
   const {
     id, name, category, additionalCategories, logoUrl, location, coverageAreas,
-    businessVerification, productCertifications, productCount, rating, href,
+    businessVerification, productCount, rating, href,
   } = supplier;
 
   return (

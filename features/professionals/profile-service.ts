@@ -13,8 +13,13 @@
 
 import { createServerClient } from "@/lib/supabase/server";
 import { dbArray, dbOptionalText, dbText, isDatabaseRow, type DatabaseRow } from "@/lib/supabase/row";
-import { validateProfessionalProfile, type ProfessionalProfileInput } from "./profile-validation";
+import { validateProfessionalProfile } from "./profile-validation";
 import type { ProfessionalProfile, VerificationStatus } from "./types";
+import {
+  mapProfessionalProfileInput,
+  profileChildUpdateValues,
+  type ProfessionalProfileChildTable,
+} from "./profile-persistence";
 
 // =============================================================================
 // RESULT TYPES
@@ -93,6 +98,7 @@ export async function createProfessionalProfile(
 
   // 3. Check for existing profile (prevent duplicates)
   const supabase = await createServerClient();
+  const persistence = mapProfessionalProfileInput(validation.data);
   const { data: existing, error: checkError } = await supabase
     .from("professional_profiles")
     .select("user_id")
@@ -115,14 +121,7 @@ export async function createProfessionalProfile(
     .from("professional_profiles")
     .insert({
       user_id: userId,
-      display_name: validation.data.displayName,
-      headline: validation.data.headline,
-      category: validation.data.category,
-      biography: validation.data.biography,
-      skills: validation.data.skills,
-      years_of_experience: validation.data.yearsOfExperience,
-      primary_location: validation.data.primaryLocation,
-      availability: validation.data.availability,
+      ...persistence.profile,
       verification_status: "unverified", // Explicitly locked
       visibility: "public",              // Default
     })
@@ -133,14 +132,18 @@ export async function createProfessionalProfile(
     return serviceError("database-error", "Could not create profile. Please try again.");
   }
 
-  // 5. Insert related records (simplified — should be done in a transaction)
-  // In a real implementation, use Supabase RPC to insert profile + children atomically.
-  await Promise.all([
-    insertChildRecords(supabase, "professional_credentials", userId, validation.data.credentials),
-    insertChildRecords(supabase, "professional_experience", userId, validation.data.experience),
-    insertChildRecords(supabase, "professional_education", userId, validation.data.education),
-    insertChildRecords(supabase, "professional_portfolios", userId, validation.data.portfolio),
-  ]);
+  const childrenSaved = await persistProfessionalProfileChildren(
+    supabase,
+    userId,
+    persistence,
+    false
+  );
+  if (!childrenSaved) {
+    return serviceError(
+      "database-error",
+      "The profile was created, but some related records could not be saved."
+    );
+  }
 
   // 6. Return the profile
   return getProfessionalProfileById(userId);
@@ -150,26 +153,108 @@ export async function createProfessionalProfile(
  * Helper to insert arrays of related records. Marks all submitted
  * credentials as "unverified" regardless of what the client sends.
  */
-async function insertChildRecords(
+async function persistProfessionalProfileChildren(
   supabase: Awaited<ReturnType<typeof createServerClient>>,
-  table: string,
   userId: string,
-  records: readonly Record<string, unknown>[]
-) {
-  if (!records || records.length === 0) return;
+  persistence: ReturnType<typeof mapProfessionalProfileInput>,
+  appendOnly: boolean
+): Promise<boolean> {
+  const childRows = [
+    ["professional_credentials", persistence.credentials],
+    ["professional_experience", persistence.experience],
+    ["professional_education", persistence.education],
+  ] as const;
 
-  const rows = records.map((r) => ({
-    ...r,
-    user_id: userId,
-    // Force security-critical fields regardless of client input
-    ...(table === "professional_credentials" && {
-      status: "unverified",
-      verified_at: null,
-      verified_by: null,
-    }),
-  }));
+  for (const [table, rows] of childRows) {
+    if (!(await persistChildRows(supabase, table, userId, rows, appendOnly))) {
+      return false;
+    }
+  }
 
-  await supabase.from(table).insert(rows);
+  const portfolioRows = persistence.portfolio.map((item) => item.row);
+  if (
+    !(await persistChildRows(
+      supabase,
+      "professional_portfolios",
+      userId,
+      portfolioRows,
+      appendOnly
+    ))
+  ) {
+    return false;
+  }
+
+  const portfolioIds = persistence.portfolio.map((item) => String(item.row.id));
+  if (portfolioIds.length === 0) return true;
+  const { data: existingMedia, error: mediaQueryError } = await supabase
+    .from("portfolio_media")
+    .select("portfolio_id,type,url")
+    .in("portfolio_id", portfolioIds);
+  if (mediaQueryError) return false;
+
+  const existingMediaKeys = new Set(
+    (existingMedia ?? []).map((media) =>
+      `${String(media.portfolio_id)}:${String(media.type)}:${String(media.url)}`
+    )
+  );
+  const newMedia = persistence.portfolio
+    .flatMap((item) => item.media)
+    .filter((media) =>
+      !existingMediaKeys.has(
+        `${String(media.portfolio_id)}:${String(media.type)}:${String(media.url)}`
+      )
+    );
+  if (newMedia.length === 0) return true;
+
+  const { error: mediaInsertError } = await supabase
+    .from("portfolio_media")
+    .insert(newMedia);
+  return !mediaInsertError;
+}
+
+async function persistChildRows(
+  supabase: Awaited<ReturnType<typeof createServerClient>>,
+  table: ProfessionalProfileChildTable,
+  userId: string,
+  rows: readonly Record<string, unknown>[],
+  updateExisting: boolean
+): Promise<boolean> {
+  const ids = rows
+    .map((row) => row.id)
+    .filter((id): id is string => typeof id === "string");
+  const existingIds = new Set<string>();
+
+  if (updateExisting && ids.length > 0) {
+    const { data, error: queryError } = await supabase
+      .from(table)
+      .select("id")
+      .eq("user_id", userId)
+      .in("id", ids);
+    if (queryError) return false;
+    for (const row of data ?? []) existingIds.add(String(row.id));
+  }
+
+  for (const row of rows) {
+    const id = typeof row.id === "string" ? row.id : undefined;
+    if (updateExisting && id && existingIds.has(id)) {
+      const updates = profileChildUpdateValues(table, row);
+      const { data, error: updateError } = await supabase
+        .from(table)
+        .update(updates)
+        .eq("id", id)
+        .eq("user_id", userId)
+        .select("id")
+        .maybeSingle();
+      if (updateError || !data) return false;
+      continue;
+    }
+
+    const { error: insertError } = await supabase
+      .from(table)
+      .insert({ ...row, user_id: userId });
+    if (insertError) return false;
+  }
+  return true;
 }
 
 // =============================================================================
@@ -185,27 +270,66 @@ export async function getProfessionalProfileById(
 ): Promise<ProfileServiceResult<ProfessionalProfile>> {
   const supabase = await createServerClient();
 
-  const { data, error } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from("professional_profiles")
-    .select(`
-      *,
-      credentials:professional_credentials(*),
-      experience:professional_experience(*),
-      education:professional_education(*),
-      portfolio:professional_portfolios(*)
-    `)
+    .select("*")
     .eq("user_id", userId)
     .maybeSingle();
 
-  if (error) {
+  if (profileError) {
     return serviceError("database-error", "Could not load profile.");
   }
-  if (!data) {
+  if (!profile) {
     return serviceError("not-found", "Professional profile not found.");
   }
 
+  const [
+    { data: credentials, error: credentialsError },
+    { data: experience, error: experienceError },
+    { data: education, error: educationError },
+    { data: portfolio, error: portfolioError },
+  ] = await Promise.all([
+    supabase.from("professional_credentials").select("*").eq("user_id", userId),
+    supabase.from("professional_experience").select("*").eq("user_id", userId),
+    supabase.from("professional_education").select("*").eq("user_id", userId),
+    supabase.from("professional_portfolios").select("*").eq("user_id", userId),
+  ]);
+  if (credentialsError || experienceError || educationError || portfolioError) {
+    return serviceError("database-error", "Could not load profile records.");
+  }
+
+  const portfolioIds = (portfolio ?? []).map((item) => String(item.id));
+  const mediaResult = portfolioIds.length
+    ? await supabase
+        .from("portfolio_media")
+        .select("*")
+        .in("portfolio_id", portfolioIds)
+    : { data: [], error: null };
+  if (mediaResult.error) {
+    return serviceError("database-error", "Could not load portfolio media.");
+  }
+
+  const mediaByPortfolio = new Map<string, DatabaseRow[]>();
+  for (const media of mediaResult.data ?? []) {
+    const portfolioId = String(media.portfolio_id);
+    mediaByPortfolio.set(portfolioId, [
+      ...(mediaByPortfolio.get(portfolioId) ?? []),
+      media as DatabaseRow,
+    ]);
+  }
+  const profileWithChildren: DatabaseRow = {
+    ...(profile as DatabaseRow),
+    credentials: credentials ?? [],
+    experience: experience ?? [],
+    education: education ?? [],
+    portfolio: (portfolio ?? []).map((item) => ({
+      ...(item as DatabaseRow),
+      media: mediaByPortfolio.get(String(item.id)) ?? [],
+    })),
+  };
+
   // Map database snake_case to our camelCase domain types
-  return { ok: true, data: mapDbToDomain(data) };
+  return { ok: true, data: mapDbToDomain(profileWithChildren) };
 }
 
 /**
@@ -250,14 +374,7 @@ export async function updateProfessionalProfile(
   const { error: updateError } = await supabase
     .from("professional_profiles")
     .update({
-      display_name: validation.data.displayName,
-      headline: validation.data.headline,
-      category: validation.data.category,
-      biography: validation.data.biography,
-      skills: validation.data.skills,
-      years_of_experience: validation.data.yearsOfExperience,
-      primary_location: validation.data.primaryLocation,
-      availability: validation.data.availability,
+      ...mapProfessionalProfileInput(validation.data).profile,
       updated_at: new Date().toISOString(),
       // Note: verification_status is intentionally excluded
     })
@@ -267,10 +384,18 @@ export async function updateProfessionalProfile(
     return serviceError("database-error", "Could not update profile.");
   }
 
-  // 4. Update related records (simplified - ideally use an RPC)
-  await supabase.from("professional_credentials").delete().eq("user_id", userId);
-  await insertChildRecords(supabase, "professional_credentials", userId, validation.data.credentials);
-  // ... repeat for experience, education, portfolio
+  const childrenSaved = await persistProfessionalProfileChildren(
+    supabase,
+    userId,
+    mapProfessionalProfileInput(validation.data),
+    true
+  );
+  if (!childrenSaved) {
+    return serviceError(
+      "database-error",
+      "The profile was updated, but some new related records could not be saved."
+    );
+  }
 
   return getProfessionalProfileById(userId);
 }
@@ -351,12 +476,18 @@ export async function updateProfileVisibility(
  * Map the snake_case database row to the camelCase domain type.
  */
 function mapDbToDomain(row: DatabaseRow): ProfessionalProfile {
+  const specialisations = dbArray(row, "specialisations", isDatabaseRow).map((item) => ({
+    id: dbOptionalText(item, "id") ?? `${String(item.category)}:${String(item.name)}`,
+    category: dbText(item, "category") as ProfessionalProfile["category"],
+    name: dbText(item, "name"),
+    description: dbOptionalText(item, "description"),
+  }));
   return {
     userId: dbText(row, "user_id"),
     displayName: dbText(row, "display_name"),
     headline: dbText(row, "headline"),
     category: row.category as ProfessionalProfile["category"],
-    specialisations: (row.specialisations as ProfessionalProfile["specialisations"]) ?? [],
+    specialisations,
     biography: dbOptionalText(row, "biography"),
     skills: (row.skills as ProfessionalProfile["skills"]) ?? [],
     yearsOfExperience: typeof row.years_of_experience === "number" ? row.years_of_experience : undefined,
@@ -368,18 +499,47 @@ function mapDbToDomain(row: DatabaseRow): ProfessionalProfile {
     credentials: dbArray(row, "credentials", isDatabaseRow).map((c) => ({
       id: dbText(c, "id"),
       name: dbText(c, "name"),
-      issuingBody: dbText(c, "issuing_body"),
+      issuingBody: dbText(c, "issuer_name"),
       registrationNumber: dbOptionalText(c, "registration_number"),
-      issuedDate: dbOptionalText(c, "issued_date"),
+      issuedDate: dbOptionalText(c, "issue_date"),
       expiryDate: dbOptionalText(c, "expiry_date"),
-      status: dbText(c, "status") as VerificationStatus,
+      status: dbText(c, "verification_status") as VerificationStatus,
       verifiedAt: dbOptionalText(c, "verified_at"),
       verifiedBy: dbOptionalText(c, "verified_by"),
-      documentUrl: dbOptionalText(c, "document_url"),
     })),
-    experience: (row.experience as ProfessionalProfile["experience"]) ?? [],
-    education: (row.education as ProfessionalProfile["education"]) ?? [],
-    portfolio: (row.portfolio as ProfessionalProfile["portfolio"]) ?? [],
+    experience: dbArray(row, "experience", isDatabaseRow).map((item) => ({
+      id: dbText(item, "id"),
+      role: dbText(item, "role"),
+      organisationName: dbText(item, "organisation_name"),
+      organisationId: dbOptionalText(item, "organisation_id"),
+      startDate: dbText(item, "start_date"),
+      endDate: dbOptionalText(item, "end_date") ?? null,
+      description: dbOptionalText(item, "description"),
+      location: dbOptionalText(item, "location"),
+      isVerified: item.is_verified === true,
+    })),
+    education: dbArray(row, "education", isDatabaseRow).map((item) => ({
+      id: dbText(item, "id"),
+      institution: dbText(item, "institution"),
+      qualification: dbText(item, "qualification"),
+      fieldOfStudy: dbText(item, "field_of_study"),
+      startYear: typeof item.start_year === "number" ? item.start_year : undefined,
+      endYear: typeof item.end_year === "number" ? item.end_year : undefined,
+      isVerified: item.is_verified === true,
+    })),
+    portfolio: dbArray(row, "portfolio", isDatabaseRow).map((item) => ({
+      id: dbText(item, "id"),
+      title: dbText(item, "title"),
+      description: dbText(item, "description"),
+      role: dbOptionalText(item, "responsibilities") ?? dbText(item, "contribution_role"),
+      projectId: dbOptionalText(item, "build_core_project_id"),
+      startDate: dbOptionalText(item, "start_date"),
+      endDate: dbOptionalText(item, "end_date"),
+      location: dbOptionalText(item, "location"),
+      mediaUrls: dbArray(item, "media", isDatabaseRow)
+        .map((media) => dbOptionalText(media, "url"))
+        .filter((url): url is string => url !== undefined),
+    })),
     affiliations: (row.affiliations as ProfessionalProfile["affiliations"]) ?? [],
     verificationStatus: row.verification_status as VerificationStatus,
     visibility: row.visibility as ProfessionalProfile["visibility"],

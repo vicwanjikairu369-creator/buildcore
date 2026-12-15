@@ -1,8 +1,5 @@
 import * as React from "react";
-import type {
-  PublicUserProfile,
-  ProfileVisibility,
-} from "@/lib/profiles/profile-types";
+import type { PublicUserProfile } from "@/lib/profiles/profile-types";
 import type { UserRole } from "@/lib/auth/roles";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 
@@ -28,13 +25,8 @@ import { ROLE_LABELS } from "@/lib/auth/roles";
 //   - Defense-in-depth: this component does NOT read those fields even if
 //     present on the passed object, so a miscast UserProfile cannot leak
 //     private data into the DOM.
-//   - Respects `profileVisibility`:
-//       * 'private'  → renders nothing (or, if caller supplies, a "private"
-//                       placeholder — but that would leak the existence of
-//                       a private profile. Component returns null.)
-//       * 'members'  → renders all public fields (assumes caller checked
-//                       that the viewer is authenticated).
-//       * 'public'   → renders all public fields.
+//   - Receives profiles already screened by the profile service for
+//     visibility; the public profile shape does not expose visibility.
 //   - No verification badge, no ratings, no statistics that aren't backed
 //     by real schema columns.
 //
@@ -63,31 +55,6 @@ export interface ProfilePreviewProps {
    */
   mode?: ProfilePreviewMode;
   className?: string;
-}
-
-// -----------------------------------------------------------------------------
-// Visibility helpers
-// -----------------------------------------------------------------------------
-
-/**
- * Determines whether the profile should be shown to the current viewer.
- * The caller is responsible for the *viewer's* authentication state —
- * `members` visibility, for example, requires an authenticated viewer.
- *
- * This function only checks the *target profile's* visibility setting.
- * Cross-referencing target-visibility with viewer-auth is the service's
- * job (see getProfileById in File 128), not this component's.
- */
-function isProfileViewable(profile: PublicUserProfile): boolean {
-  // PublicUserProfile does not carry `profileVisibility` — the service
-  // (getProfileById) already excluded private profiles before returning
-  // them. If we received a profile, it's already viewable.
-  //
-  // Defense-in-depth: if the caller mistakenly passes a UserProfile as
-  // PublicUserProfile, we still do not check profileVisibility — that
-  // field is never rendered nor used here. This makes it impossible for
-  // the component itself to leak based on visibility flags.
-  return true;
 }
 
 // -----------------------------------------------------------------------------
@@ -158,12 +125,6 @@ export function ProfilePreview({
   mode = "public",
   className = "",
 }: ProfilePreviewProps) {
-  // If the profile should not be viewable, render nothing. The service is
-  // expected to have already blocked this — this is defense-in-depth.
-  if (!isProfileViewable(profile)) {
-    return null;
-  }
-
   const fullName =
     [profile.firstName, profile.lastName].filter(Boolean).join(" ") ||
     profile.displayName;

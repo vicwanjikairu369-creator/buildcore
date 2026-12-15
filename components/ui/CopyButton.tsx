@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useId } from "react";
+import React, { useState, useRef, useEffect } from "react";
 
 // --- Types ---
 type CopyState = "idle" | "copied" | "error";
@@ -100,7 +100,6 @@ export function CopyButton({
 }: CopyButtonProps) {
   const [copyState, setCopyState] = useState<CopyState>("idle");
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const uniqueId = useId();
 
   // Cleanup timer on unmount
   useEffect(() => {

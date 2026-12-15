@@ -439,7 +439,7 @@ export function NotificationCenter({
 
       {/* Notification groups */}
       <div className="bg-white border border-[#E4E6EB] rounded-lg overflow-hidden">
-        {groups.map((group, groupIndex) => (
+        {groups.map((group) => (
           <div key={group.label}>
             <div className="px-4 py-2 bg-[#F2F4F7] border-b border-[#E4E6EB]">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-[#65676B]">

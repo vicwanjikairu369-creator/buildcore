@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { signIn } from "@/lib/auth/auth-client";
+import { signIn, signInWithGoogle } from "@/lib/auth/auth-client";
 import { useTranslation } from "@/lib/i18n/use-locale";
 import { safeRedirectPath } from "@/lib/auth/redirects";
 
@@ -75,7 +75,17 @@ function LoginPageContent() {
     const result = await signIn(values);
 
     if (result.success) {
-      router.push(destination);
+      if (nextParam) {
+        router.push(destination);
+      } else {
+        try {
+          const response = await fetch("/api/auth/workspace", { cache: "no-store" });
+          const payload = await response.json() as { ok?: boolean; data?: { destination?: string } };
+          router.push(payload.ok && payload.data?.destination ? payload.data.destination : "/dashboard");
+        } catch {
+          router.push("/dashboard");
+        }
+      }
       router.refresh();
       return;
     }
@@ -220,6 +230,22 @@ function LoginPageContent() {
             {isSubmitting ? t("authentication.loggingIn") : t("authentication.login")}
           </button>
         </form>
+
+        <button
+          type="button"
+          onClick={async () => {
+            setState({ kind: "submitting" });
+            const result = await signInWithGoogle(destination);
+            if (!result.success) {
+              setState({ kind: "error", message: result.message, fieldErrors: {} });
+            }
+          }}
+          disabled={isSubmitting}
+          className="mt-4 inline-flex h-11 w-full items-center justify-center gap-3 rounded-[4px] border border-[#C9CDD3] bg-white px-4 text-[14px] font-medium text-[#171717] transition-colors hover:bg-[#F2F4F7] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <span aria-hidden="true" className="text-base font-bold text-[#4285F4]">G</span>
+          Continue with Google
+        </button>
 
         <p className="mt-6 text-center text-[13px] text-grey-medium">
           {t("authentication.noAccount")}{" "}

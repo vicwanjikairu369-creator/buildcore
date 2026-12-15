@@ -49,18 +49,6 @@ function hasValue(v: unknown): boolean {
   return true;
 }
 
-const ALL_ROLES: readonly UserRole[] = [
-  "customer",
-  "professional",
-  "contractor",
-  "supplier",
-  "property_owner",
-  "property_agent",
-  "student",
-  "trainer",
-  "administrator",
-] as const;
-
 const FIELDS: readonly FieldDefinition[] = [
   // ---- Base fields (every role) ----
   {

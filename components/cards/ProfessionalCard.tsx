@@ -2,7 +2,6 @@ import React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Rating } from "@/components/ui/Rating";
-import { StatusIndicator } from "@/components/ui/StatusIndicator";
 
 // --- Types ---
 export type ProfessionalVerificationType = "platform" | "registration" | "both";
